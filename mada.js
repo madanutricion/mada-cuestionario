@@ -296,7 +296,10 @@
           '<div class="step-desc">' + esc(s.desc || '') + '</div>' + s.fields.map(fieldHTML).join('') + '</section>';
       }).join('') + '</div></div>' +
       '<div class="success" id="success"><div class="check-ring"><svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5"/></svg></div>' +
-      '<h2 id="success-title">' + esc(cfg.success.title) + '</h2><p>' + esc(cfg.success.text) + '</p></div>' +
+      '<h2 id="success-title">' + esc(cfg.success.title) + '</h2><p>' + esc(cfg.success.text) + '</p>' +
+      (cfg.success.steps ? '<ol class="success-steps">' + cfg.success.steps.map(function (s) {
+        return '<li><b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span></li>'; }).join('') + '</ol>' : '') +
+      (cfg.success.note ? '<p class="success-note">' + esc(cfg.success.note) + '</p>' : '') + '</div>' +
       '<div class="nav" id="nav"><div class="nav-inner"><button type="button" class="btn btn-back" id="btn-back" style="visibility:hidden">Atrás</button>' +
       '<button type="button" class="btn btn-next" id="btn-next">Continuar</button></div></div>';
 
