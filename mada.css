@@ -207,6 +207,13 @@ input[type="range"]::-moz-range-thumb { width: 24px; height: 24px; border-radius
 @keyframes draw { to { stroke-dashoffset: 0; } }
 .success h2 { font-size: 22px; font-weight: 600; color: var(--brown); margin-bottom: 8px; }
 .success p { font-size: 15px; color: var(--muted); line-height: 1.5; max-width: 320px; margin: 0 auto; }
+.success-steps { list-style: none; margin: 22px auto 0; padding: 0; max-width: 320px; text-align: left; border-left: 2px solid var(--border); }
+.success-steps li { position: relative; padding: 0 0 14px 18px; font-size: 14px; line-height: 1.4; }
+.success-steps li::before { content: ''; position: absolute; left: -6px; top: 5px; width: 10px; height: 9px; border-radius: 60% 45% 55% 40%; background: var(--border); }
+.success-steps li:first-child::before { background: var(--brown); }
+.success-steps b { display: block; color: var(--brown); font-weight: 600; }
+.success-steps span { color: var(--muted); }
+.success p.success-note { margin-top: 8px; font-size: 14px; }
 .error-banner { display: none; background: var(--bad-soft); border: 1px solid rgba(165,80,59,0.35); color: var(--bad); font-size: 14px; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; line-height: 1.45; }
 .invalid-link { margin-top: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 28px 18px; text-align: center; }
 .spinner { display: inline-block; width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.45); border-top-color: #fff; animation: spin 0.7s linear infinite; vertical-align: -3px; margin-right: 8px; }
