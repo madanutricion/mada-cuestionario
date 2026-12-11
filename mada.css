@@ -126,8 +126,8 @@ textarea.is-short { min-height: 60px; }
 .grid-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 0; border-top: 1px solid var(--line); }
 .grid-row:first-of-type { border-top: 0; }
 .grid-name { flex: 1; font-size: 15px; }
-.grid-opts { display: flex; gap: 5px; }
-.grid-dot { width: 36px; height: 36px; border-radius: 8px; border: 1.5px solid var(--border); background: var(--surface); font-size: 14px; font-weight: 600; color: var(--muted); }
+.grid-opts { display: flex; gap: 4px; }
+.grid-dot { width: 33px; height: 36px; border-radius: 8px; border: 1.5px solid var(--border); background: var(--surface); font-size: 14px; font-weight: 600; color: var(--muted); }
 .grid-dot.sel { color: #fff; background: var(--brown); border-color: var(--brown); }
 
 .meal-label { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); margin-bottom: 8px; }
