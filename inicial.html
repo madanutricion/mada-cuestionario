@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Jost:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="mada.css?v=2026121101">
+<link rel="stylesheet" href="mada.css?v=2026121102">
 </head>
 <body>
 <!-- MADA · Cuestionario inicial por perfiles (v3, 2026-10-01).
@@ -21,7 +21,7 @@
      pestaña INICIAL (todo viaja en raw_json) → la app crea el cliente tras la revisión.
      Motor y estilos: mada.js / mada.css (compartidos con el cuestionario semanal). -->
 <div class="wrap"><div id="app"></div></div>
-<script src="mada.js?v=2026121101"></script>
+<script src="mada.js?v=2026121102"></script>
 <script>
   var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzDt5caDvdEflEsBOUBldg51Zm5GO_rv7yb8Tvi7xvp4FPO4zFOr2xmxoo-6ybuRs6Wqw/exec';
   var CONTACT_EMAIL = 'madanutricion@gmail.com';   // confirmado por el usuario el 2026-10-02
@@ -35,7 +35,7 @@
   if (KNOWN.indexOf(PERFIL) < 0) PERFIL = 'general';
 
   var GRID_FOODS = ['Cereales (pan, pasta, avena, arroz…)', 'Legumbres', 'Proteína vegetal (tofu, soja, tempeh…)', 'Verduras', 'Frutas', 'Tubérculos (patata, boniato…)', 'Carnes', 'Pescados', 'Lácteos', 'Huevo', 'Frutos secos y semillas'];
-  var GRID_LEVELS = [['love', '5', 'Me encanta'], ['like', '4', 'Me gusta'], ['ok', '3', 'Normal'], ['tol', '2', 'Lo tolero'], ['no', '1', 'Lo detesto']];
+  var GRID_LEVELS = [['love', '5', 'Me encanta'], ['like', '4', 'Me gusta'], ['ok', '3', 'Normal'], ['tol', '2', 'Lo tolero'], ['no', '1', 'No me gusta'], ['nocome', '✕', 'No lo como']];
 
   // Actividad marcada → deporte de la sesión que se añade sola
   var ACTIVITY_SPORT = { 'Gimnasio / pesas': 'gym', 'Correr': 'running', 'Ciclismo': 'cycling', 'Natación': 'swimming',
@@ -84,6 +84,9 @@
       { id: 'asesoramientos_previos', label: '¿Has hecho otros asesoramientos nutricionales? ¿Qué tal?', opt: true, type: 'textarea', ph: 'Con quién, cuándo y cómo te fue…' }
     ]},
     salud: { name: 'Salud', title: 'Tu salud', desc: 'Para un plan seguro. Déjalo en blanco si no aplica.', fields: [
+      // 2026-12-11 (R2): tipo de alimentación con un tono respetuoso; vegana/vegetariana crean la restricción «dieta» en la app
+      { id: 'alimentacion', label: '¿Sigues algún tipo de alimentación en concreto?', hint: 'Vegetariana: sin carne ni pescado; huevo y lácteos sí.', type: 'chips', opts: ['Omnívora', 'Vegetariana', 'Vegana', 'Otra'] },
+      { id: 'alimentacion_otra', label: 'Cuéntame cuál', opt: true, showIf: { alimentacion: 'Otra' }, type: 'text', ph: 'Sin gluten por elección, halal, flexitariana…' },
       { id: 'alergias', label: 'Alergias e intolerancias', hint: 'Marca las que te afecten: el plan las tendrá en cuenta automáticamente.', type: 'checks', opts: ['Gluten', 'Lácteos', 'Huevos', 'Frutos de cáscara', 'Cacahuetes', 'Soja', 'Pescado', 'Crustáceos', 'Moluscos', 'Sésamo', 'Apio', 'Mostaza', 'Sulfitos', 'Altramuces'] },
       { id: 'alergias_otras', label: 'Otros alimentos que no puedes o no quieres comer', opt: true, type: 'text', ph: 'Fresas, cerdo, picante…' },
       { id: 'digestivo', label: '¿Molestias digestivas habituales?', type: 'checks', none: 'Ninguna', opts: ['Ninguna', 'Hinchazón', 'Gases', 'Estreñimiento', 'Diarrea', 'Reflujo / acidez', 'Náuseas'] },
