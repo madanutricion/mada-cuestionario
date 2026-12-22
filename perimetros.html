@@ -12,11 +12,11 @@
 <link rel="stylesheet" href="mada.css?v=2026122201">
 </head>
 <body>
-<!-- MADA · Perímetros en casa + recordatorio de fotos (2026-10-27). Enlace: ?t=token&n=nombre&m=basica|completa[&preview=1].
+<!-- MADA · Perímetros en casa + recordatorio de fotos (2026-10-27). Enlace: ?t=token&n=nombre&m=basica|completa[&i=1][&preview=1]. i=1 = toma inicial, antes del plan (siempre completa).
      basica (cada 2 semanas) = abdomen, glúteo, brazo y muslo; completa (cada 4) = además cintura, pecho y gemelo.
      Claves = las de mada-app/app/anthro.py (SITES). Las fotos NO se suben aquí: se mandan por email.
      Página estática (GitHub Pages) → POST (form:'perimetros') al doPost del Apps Script → pestaña PERIMETROS
-     → mada-app/app/perimetros_sync.py. Motor y estilos: mada.js / mada.css. -->
+     → mada-app/app/perimetros.py. Motor y estilos: mada.js / mada.css. -->
 <div class="wrap">
   <div id="invalid" style="display:none">
     <div class="brand"><span class="wordmark">mada<sup>©</sup></span></div>
@@ -31,11 +31,13 @@
 <script>
   var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzDt5caDvdEflEsBOUBldg51Zm5GO_rv7yb8Tvi7xvp4FPO4zFOr2xmxoo-6ybuRs6Wqw/exec';
   var PHOTO_EMAIL = 'madanutricion@gmail.com';
+  var VIDEO_URL = 'https://youtu.be/u4pvAZGldxg';   // el mismo que app/perimetros.py (VIDEO_URL)
 
   var Q = new URLSearchParams(location.search);
   var TOKEN = (Q.get('t') || '').trim();
   var CLIENT_NAME = (Q.get('n') || '').trim();
   var MODO = (Q.get('m') || '').trim().toLowerCase() === 'completa' ? 'completa' : 'basica';
+  var INICIAL = Q.get('i') === '1';
   var PREVIEW = Q.get('preview') === '1';
   function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   var TODAY = ymd(new Date());
@@ -71,15 +73,17 @@
 
   var STEPS = [
     { key: 'antes', name: 'Antes de medir', title: 'Antes de empezar', desc: 'Así las medidas de cada vez se pueden comparar.', fields: [
+      { id: 'video_info', type: 'info', items: ['Mira primero el vídeo de cómo tomarte las medidas.'],
+        link: { href: VIDEO_URL, text: 'Ver el vídeo' } },
       { id: 'antes_info', type: 'info', items: [
         'Por la mañana, en ayunas y después de ir al baño.',
         'Con una cinta métrica de costura, siempre la misma.',
         'De pie, relajado/a y sin ropa en la zona que mides.',
         'La cinta pegada a la piel pero sin apretar ni hundirla, y paralela al suelo.',
-        'Si puedes, mídelo dos veces y apunta lo que te salga más repetido.'
+        'Si puedes, mídelo dos veces. Si no coincide, hazlo una tercera y apunta lo que más se repita.'
       ]}
     ]},
-    { key: 'medidas', name: 'Medidas', title: 'Tus medidas', desc: MODO === 'completa' ? 'Esta vez toca la medición completa: siete perímetros.' : 'Cuatro perímetros, en centímetros.', fields: measureFields.concat([
+    { key: 'medidas', name: 'Medidas', title: 'Tus medidas', desc: INICIAL ? 'Siete perímetros, en centímetros. Son tu punto de partida.' : MODO === 'completa' ? 'Esta vez toca la medición completa: siete perímetros.' : 'Cuatro perímetros, en centímetros.', fields: measureFields.concat([
       { id: 'comentarios', label: '¿Algo que comentar?', opt: true, type: 'textarea', ph: 'No tenía cinta y usé otra, estaba con la regla, hinchazón…' }
     ])},
     { key: 'fotos', name: 'Fotos', title: 'Las fotos', desc: 'Tres fotos que solo veo yo, para ver tu evolución. Mándalas por email.', fields: [
@@ -102,7 +106,7 @@
     document.getElementById('app').style.display = 'block';
     MadaForm.mount({
       root: '#app',
-      brand: { kicker: MODO === 'completa' ? 'Medición completa' : 'Medición', greeting: CLIENT_NAME ? 'Hola, ' + CLIENT_NAME : 'Hola',
+      brand: { kicker: INICIAL ? 'Primera medición' : MODO === 'completa' ? 'Medición completa' : 'Medición', greeting: CLIENT_NAME ? 'Hola, ' + CLIENT_NAME : 'Hola',
                meta: 'Unos 5 minutos. Mídete y, al terminar, mándame las fotos.' },
       draftKey: 'mada_perim_' + TOKEN + '_' + TODAY + (PREVIEW ? '_preview' : ''),
       execUrl: EXEC_URL,
@@ -110,6 +114,12 @@
       numeric: true,
       preview: PREVIEW,
       steps: STEPS,
+      // La fecha es la del día en que se envía: con la página abierta desde hace días salía la de entonces
+      transform: function (data) {
+        data.fecha = ymd(new Date());
+        document.getElementById('btn-fotos').style.display = data.fotos_estado === 'Esta vez no puedo' ? 'none' : '';
+        return data;
+      },
       validateStep: function (key, api) {
         if (key === 'medidas') {
           var missing = 0;
@@ -129,6 +139,13 @@
       success: { title: '¡Recibido!', text: 'Ya tengo tus medidas. Si aún no me has mandado las fotos, recuerda enviarlas a ' + PHOTO_EMAIL + '.',
         titleFor: function () { return CLIENT_NAME ? '¡Gracias, ' + CLIENT_NAME + '!' : ''; } }
     });
+    // El vídeo, en otra pestaña: que no se cierre el formulario
+    var video = document.querySelector('a[href="' + VIDEO_URL + '"]');
+    video.target = '_blank'; video.rel = 'noopener';
+    // Las fotos, también a mano al terminar: quien marca «Las envío hoy» se quedaba sin el botón
+    var fotos = document.createElement('a');
+    fotos.id = 'btn-fotos'; fotos.className = 'btn-link'; fotos.href = MAILTO; fotos.textContent = 'Mandar las fotos por email';
+    document.getElementById('success').appendChild(fotos);
   }
 </script>
 </body>
