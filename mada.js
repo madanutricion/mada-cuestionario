@@ -531,8 +531,20 @@
       btnNext.textContent = i === stepEls.length - 1 ? 'Enviar' : 'Continuar';
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+    // 2026-12-22: «828» por «82,8» llegó a la ficha de un cliente. Fuera de 30-250 kg no se deja seguir.
+    function badWeight(i) {
+      var bad = null;
+      (steps[i].fields || []).forEach(function (f) {
+        if (f.type !== 'weights') return;
+        DAY_KEYS.forEach(function (k) {
+          var w = document.getElementById(k), v = w && w.value.trim() !== '' ? +w.value.replace(',', '.') : null;
+          if (!bad && v !== null && !(v >= 30 && v <= 250)) bad = w.value;
+        });
+      });
+      return bad === null ? null : 'Revisa el peso «' + bad + '»: puede que falte la coma (por ejemplo, 82,8).';
+    }
     function stepOk(i) {
-      var msg = cfg.validateStep ? cfg.validateStep(steps[i].key, api) : null;
+      var msg = (cfg.validateStep ? cfg.validateStep(steps[i].key, api) : null) || badWeight(i);
       if (msg) return fail(msg, i);
       banner.style.display = 'none';
       return true;
@@ -593,11 +605,7 @@
         document.getElementById('success').classList.add('active'); window.scrollTo(0, 0);
         return;
       }
-      // no-cors + credentials omit: la petición no lleva la sesión de Google del cliente
-      // (evita el fallo multi-cuenta de Apps Script). La respuesta es opaca; doPost escribe igual.
-      fetch(cfg.execUrl, { method: 'POST', mode: 'no-cors', credentials: 'omit', redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(data) })
-        .then(function () {
+      send(data).then(function () {
           try { localStorage.removeItem(cfg.draftKey); } catch (e) {}
           document.getElementById('form-area').style.display = 'none';
           document.getElementById('nav').style.display = 'none';
@@ -608,6 +616,25 @@
           btnNext.disabled = false; btnNext.textContent = 'Reintentar envío';
           fail('No se pudo enviar (' + ((err && err.message) || 'sin conexión') + '). Tus respuestas siguen guardadas en este dispositivo: prueba otra vez.');
         });
+    }
+    // credentials omit: la petición no lleva la sesión de Google del cliente (evita el fallo multi-cuenta de Apps Script).
+    // 2026-12-22: se lee la respuesta. Antes iba en no-cors y se daba por enviado, y se borraba el borrador, aunque
+    // doPost contestara {ok:false} (enlace caducado, demasiados envíos…). Si el navegador no deja leerla, se repite en
+    // no-cors como antes: el submission_id es el mismo y la app se queda con el último envío de la semana.
+    function send(data) {
+      function post(mode) {
+        return fetch(cfg.execUrl, { method: 'POST', mode: mode, credentials: 'omit', redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(data) });
+      }
+      return post('cors').then(function (r) { return r.text(); }).then(function (t) {
+        var o = null;
+        try { o = JSON.parse(t); } catch (e) {}
+        if (o && o.ok === false) throw Object.assign(new Error(o.error || 'el servidor no lo ha aceptado'), { rechazado: true });
+        if (!o || o.ok !== true) throw Object.assign(new Error('respuesta no válida'), { rechazado: true });
+      }).catch(function (err) {
+        if (err && err.rechazado) throw err;
+        return post('no-cors');
+      });
     }
 
     try { loadDraft(); paintState(); }
