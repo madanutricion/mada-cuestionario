@@ -10,10 +10,15 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Jost:wght@500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="mada.css?v=2026122201">
+<style>
+  /* Dibujos de cada medida: más grandes que el `figure` general de mada.css */
+  .with-figure .fig { flex-basis: 104px; background: #faf6f0; border-radius: 12px; overflow: hidden; }
+  .with-figure .fig svg { width: 104px; }
+</style>
 </head>
 <body>
 <!-- MADA · Perímetros en casa + recordatorio de fotos (2026-10-27). Enlace: ?t=token&n=nombre&m=basica|completa[&i=1][&preview=1]. i=1 = toma inicial, antes del plan (siempre completa).
-     basica (cada 2 semanas) = abdomen, glúteo, brazo y muslo; completa (cada 4) = además cintura, pecho y gemelo.
+     basica (cada 2 semanas) = abdomen, glúteo, brazo y muslo; completa (cada 4) = además cintura, pecho, brazo contraído (sin columna en la hoja: va en raw_json) y gemelo.
      Claves = las de mada-app/app/anthro.py (SITES). Las fotos NO se suben aquí: se mandan por email.
      Página estática (GitHub Pages) → POST (form:'perimetros') al doPost del Apps Script → pestaña PERIMETROS
      → mada-app/app/perimetros.py. Motor y estilos: mada.js / mada.css. -->
@@ -42,27 +47,58 @@
   function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   var TODAY = ymd(new Date());
 
-  // Silueta de frente con una línea naranja donde va la cinta (y = altura en el dibujo; x0-x1 = ancho de la línea)
-  var BODY = '<circle cx="60" cy="16" r="11" fill="none" stroke="currentColor" stroke-width="2"/>' +
-    '<path d="M60 28c-8 0-18 3-22 8l-10 44 7 2 10-36v32l-6 34 4 66h10l3-58 4 0 3 58h10l4-66-6-34V46l10 36 7-2-10-44c-4-5-14-8-22-8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>';
-  function figure(y, x0, x1) {
-    return '<svg viewBox="0 0 120 210" role="img" aria-label="Dónde poner la cinta">' + BODY +
-      '<line x1="' + x0 + '" y1="' + y + '" x2="' + x1 + '" y2="' + y + '" stroke="#EA7300" stroke-width="4" stroke-linecap="round"/></svg>';
+  // Dibujos: un cuerpo de frente y otro de lado (con el brazo delante para el bíceps), recortados en la zona de cada
+  // medida con `viewBox`. La cinta se ve rodeando el cuerpo: de frente, la mitad visible; por detrás, de puntos.
+  // De frente, el lado derecho del cliente queda a la izquierda del dibujo.
+  var HALF = 'M100 51C104 51 108 51 109 52C109 62 110 68 118 72C128 76 138 77 144 86C152 96 153 112 153 126C155 146 159 160 161 176C165 196 166 212 167 228C171 238 172 252 167 262C163 267 159 260 158 250C157 240 158 234 158 230C153 212 149 196 148 180C144 162 140 144 136 118C137 140 130 156 128 171C129 186 137 198 139 216C142 240 139 270 133 300C129 318 128 326 128 336C132 352 133 368 128 390C124 408 121 424 120 440C120 448 126 456 125 464L107 464C106 456 109 448 109 440C108 420 105 400 106 380C107 360 105 346 106 334C106 300 104 270 100 240Z';
+  var SIDE = 'M94 48C94 58 94 64 90 69C80 76 74 88 73 102C72 122 80 142 83 162C84 178 71 192 69 210C69 228 77 238 81 248C82 280 85 310 87 334C79 352 79 376 87 404C91 424 91 438 89 450C87 458 90 464 96 464L128 464C130 459 120 455 111 449C107 436 108 410 110 388C115 364 114 348 113 334C120 300 125 268 123 238C124 214 122 202 121 188C120 168 125 142 127 122C127 104 120 86 112 72C109 66 109 60 110 50';
+  function bodyFront(g) {
+    var half = '<path d="' + HALF + '" fill="url(#' + g + ')"/><path d="' + HALF.replace('M100 51C104 51 108 51 109 52', 'M109 52').replace('Z', '') + '" fill="none" stroke="#A48F78" stroke-width="1.4" stroke-linejoin="round"/>';
+    var shorts = '<path d="M100 205L137 205C140 222 141 240 139 262L105 262C104 252 102 246 100 240Z"/>';
+    var lines = '<path d="M106 82C116 79 126 81 134 86M131 118C124 127 112 128 104 124M122 330C119 335 114 335 111 331M136 118C136 112 138 105 141 101"/>';
+    function both(x) { return x + '<g transform="matrix(-1 0 0 1 200 0)">' + x + '</g>'; }
+    return '<ellipse cx="100" cy="31" rx="16" ry="21" fill="url(#' + g + ')"/>' + both(half) +
+      '<g fill="#8D7B69">' + both(shorts) + '</g>' +
+      '<g fill="none" stroke="#A48F78" stroke-width="1.4" stroke-linecap="round">' + both(lines) + '<path d="M100 134V176M100 188v4" /></g>';
+  }
+  function bodySide(g, arm) {
+    var flex = '<path d="M92 84C100 78 106 79 112 75C120 67 136 66 145 80C143 66 143 56 145 46C139 41 139 27 146 23C154 19 166 22 167 32C167 39 164 43 161 46C168 62 173 82 170 97C168 106 161 109 152 108C140 112 128 117 114 115C102 117 88 112 86 100C85 93 88 87 92 84Z"/>' +
+      '<path d="M145 80C147 84 150 86 154 86M147 31C151 33 155 33 158 31M148 37C151 39 155 39 158 37" fill="none"/>';
+    return '<path d="M112 11C120 14 122 22 121 28L124 36C124 38 122 38 121 39C121 46 119 51 112 51C108 51 104 52 100 51C88 48 84 38 85 28C87 14 100 7 112 11Z" fill="url(#' + g + ')" stroke="#A48F78" stroke-width="1.4" stroke-linejoin="round"/><path d="' + SIDE + '" fill="url(#' + g + ')" stroke="#A48F78" stroke-width="1.4" stroke-linejoin="round"/>' +
+      '<path d="M74 198C70 206 68 214 71 224C74 234 80 242 81.5 262L121 262C123 240 123 216 121.5 198Z" fill="#8D7B69"/>' +
+      (arm ? '<g fill="url(#' + g + ')" stroke="#A48F78" stroke-width="1.4" stroke-linejoin="round">' + flex + '</g>' : '');
+  }
+  // Cinta alrededor de la zona: a-b = bordes del cuerpo y c = altura (o al revés si `vertical`)
+  function tape(a, b, c, vertical) {
+    var r = (b - a) / 2, m = (a + b) / 2, k = Math.max(3, r * 0.16);
+    var pt = vertical ? function (x, y) { return y + ' ' + x; } : function (x, y) { return x + ' ' + y; };
+    var arc = function (side) { return 'M' + pt(a, c) + 'C' + pt(a, c + side * k * 1.35) + ' ' + pt(b, c + side * k * 1.35) + ' ' + pt(b, c); };
+    return '<g fill="none" stroke-linecap="round"><path d="' + arc(-1) + '" stroke="#EA7300" stroke-width="1.4" stroke-dasharray="1.5 3"/>' +
+      '<path d="' + arc(1) + '" stroke="#EA7300" stroke-width="5"/>' +
+      '<path d="' + arc(1) + '" stroke="#fff" stroke-width="2.2" stroke-dasharray=".8 3.4" stroke-linecap="butt"/></g>';
+  }
+  var nFig = 0;
+  function figure(view, side, tapeSvg, label) {
+    var g = 'piel' + (++nFig);
+    return '<svg viewBox="' + view + '" role="img" aria-label="' + label + '"><defs><linearGradient id="' + g + '" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="464">' +
+      '<stop offset="0" stop-color="#E6D3BC"/><stop offset="1" stop-color="#D0B697"/></linearGradient></defs>' +
+      (side ? bodySide(g, side === 'flex') : bodyFront(g)) + tapeSvg + '</svg>';
   }
   function measure(id, label, hint, fig) {
     return { id: id, label: label, hint: hint, type: 'number', unit: 'cm', step: 0.1, min: 15, max: 200, ph: '—', figure: fig };
   }
   var SITES = {
-    umbilical:   measure('umbilical', 'Abdomen (a la altura del ombligo)', 'Cinta horizontal justo por el ombligo. Mide al soltar el aire con normalidad, sin meter tripa.', figure(84, 40, 80)),
-    gluteal:     measure('gluteal', 'Glúteo', 'De pie con los pies juntos, por la parte que más sobresale del glúteo. Mírate de lado en el espejo para que la cinta quede recta.', figure(106, 38, 82)),
-    arm_relaxed: measure('arm_relaxed', 'Brazo derecho, relajado', 'Brazo colgando y suelto, a medio camino entre el hombro y el codo. Si alguien te ayuda, mejor.', figure(54, 26, 40)),
-    thigh_mid:   measure('thigh_mid', 'Muslo derecho', 'De pie con el peso en las dos piernas, a medio camino entre la ingle y la rodilla.', figure(132, 44, 59)),
-    waist:       measure('waist', 'Cintura (la parte más estrecha)', 'Entre las costillas y el ombligo, donde la cintura es más estrecha. Al soltar el aire, sin meter tripa.', figure(72, 42, 78)),
-    chest:       measure('chest', 'Pecho', 'A la altura de los pezones, con los brazos relajados y al soltar el aire con normalidad.', figure(48, 40, 80)),
-    calf:        measure('calf', 'Gemelo derecho', 'De pie con el peso en las dos piernas, por la parte más ancha de la pantorrilla.', figure(170, 45, 58))
+    umbilical:   measure('umbilical', 'Abdomen (a la altura del ombligo)', 'Cinta horizontal justo por el ombligo. Mide al soltar el aire con normalidad, sin meter tripa.', figure('40 120 120 132', '', tape(68, 132, 190), 'Cinta horizontal a la altura del ombligo')),
+    gluteal:     measure('gluteal', 'Glúteo', 'De pie con los pies juntos, por la parte que más sobresale del glúteo. Mírate de lado en el espejo para que la cinta quede recta.', figure('32 146 130 143', 'side', tape(69, 123, 212), 'De lado, cinta por la parte que más sobresale del glúteo')),
+    arm_relaxed: measure('arm_relaxed', 'Brazo derecho, relajado', 'Brazo colgando y suelto, a medio camino entre el hombro y el codo. Si alguien te ayuda, mejor.', figure('14 72 120 132', '', tape(46, 58, 136), 'Cinta a media altura del brazo derecho, colgando')),
+    arm_flexed:  measure('arm_flexed', 'Brazo derecho, contraído', 'Codo doblado y brazo levantado hacia delante, a la altura del hombro. Aprieta fuerte el bíceps y mide por la parte más ancha.', figure('66 8 120 132', 'flex', tape(69, 115, 125, true), 'Brazo levantado hacia delante con el codo doblado y la cinta en lo más ancho del bíceps')),
+    thigh_mid:   measure('thigh_mid', 'Muslo derecho', 'De pie con el peso en las dos piernas, a medio camino entre la ingle y la rodilla.', figure('26 212 120 132', '', tape(64, 95, 290), 'Cinta a media altura del muslo derecho')),
+    waist:       measure('waist', 'Cintura (la parte más estrecha)', 'Entre las costillas y el ombligo, donde la cintura es más estrecha. Al soltar el aire, sin meter tripa.', figure('40 100 120 132', '', tape(72, 128, 171), 'Cinta en la parte más estrecha de la cintura')),
+    chest:       measure('chest', 'Pecho', 'A la altura de los pezones, con los brazos relajados y al soltar el aire con normalidad.', figure('40 56 120 132', '', tape(64, 136, 121), 'Cinta a la altura de los pezones')),
+    calf:        measure('calf', 'Gemelo derecho', 'De pie con el peso en las dos piernas, por la parte más ancha de la pantorrilla.', figure('26 322 120 132', '', tape(68, 94, 366), 'Cinta en la parte más ancha del gemelo derecho'))
   };
   var KEYS = MODO === 'completa'
-    ? ['chest', 'waist', 'umbilical', 'gluteal', 'arm_relaxed', 'thigh_mid', 'calf']
+    ? ['chest', 'waist', 'umbilical', 'gluteal', 'arm_relaxed', 'arm_flexed', 'thigh_mid', 'calf']
     : ['umbilical', 'gluteal', 'arm_relaxed', 'thigh_mid'];
 
   var measureFields = KEYS.map(function (k) { return SITES[k]; });
@@ -83,7 +119,7 @@
         'Si puedes, mídelo dos veces. Si no coincide, hazlo una tercera y apunta lo que más se repita.'
       ]}
     ]},
-    { key: 'medidas', name: 'Medidas', title: 'Tus medidas', desc: INICIAL ? 'Siete perímetros, en centímetros. Son tu punto de partida.' : MODO === 'completa' ? 'Esta vez toca la medición completa: siete perímetros.' : 'Cuatro perímetros, en centímetros.', fields: measureFields.concat([
+    { key: 'medidas', name: 'Medidas', title: 'Tus medidas', desc: INICIAL ? 'Ocho perímetros, en centímetros. Son tu punto de partida.' : MODO === 'completa' ? 'Esta vez toca la medición completa: ocho perímetros.' : 'Cuatro perímetros, en centímetros.', fields: measureFields.concat([
       { id: 'comentarios', label: '¿Algo que comentar?', opt: true, type: 'textarea', ph: 'No tenía cinta y usé otra, estaba con la regla, hinchazón…' }
     ])},
     { key: 'fotos', name: 'Fotos', title: 'Las fotos', desc: 'Tres fotos que solo veo yo, para ver tu evolución. Mándalas por email.', fields: [
