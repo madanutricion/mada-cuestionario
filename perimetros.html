@@ -18,7 +18,9 @@
 </head>
 <body>
 <!-- MADA · Perímetros en casa + recordatorio de fotos (2026-10-27). Enlace: ?t=token&n=nombre&m=basica|completa[&i=1][&preview=1]. i=1 = toma inicial, antes del plan (siempre completa).
-     basica (cada 2 semanas) = abdomen, glúteo, brazo y muslo; completa (cada 4) = además cintura, pecho, brazo contraído (sin columna en la hoja: va en raw_json) y gemelo.
+     s=waist,umbilical = las medidas que se piden, las que marca Oier en «Mandar perímetros» (24/12); m=elegir si no llegan a ser la básica.
+     basica = abdomen, brazo relajado, brazo contraído y muslo, más lo que añada; un enlace m=basica sin `s` es de antes del 24/12 y pide las cuatro
+     de entonces (BASICA_ANTERIOR). completa = además pecho, cintura, glúteo y gemelo. El brazo contraído no tiene columna en la hoja: va en raw_json.
      Claves = las de mada-app/app/anthro.py (SITES). Las fotos NO se suben aquí: se mandan por email.
      Página estática (GitHub Pages) → POST (form:'perimetros') al doPost del Apps Script → pestaña PERIMETROS
      → mada-app/app/perimetros.py. Motor y estilos: mada.js / mada.css. -->
@@ -41,7 +43,11 @@
   var Q = new URLSearchParams(location.search);
   var TOKEN = (Q.get('t') || '').trim();
   var CLIENT_NAME = (Q.get('n') || '').trim();
-  var MODO = (Q.get('m') || '').trim().toLowerCase() === 'completa' ? 'completa' : 'basica';
+  var TODAS = ['chest', 'waist', 'umbilical', 'gluteal', 'arm_relaxed', 'arm_flexed', 'thigh_mid', 'calf'];
+  var MODO = (Q.get('m') || '').trim().toLowerCase();
+  var BASICA_ANTERIOR = ['umbilical', 'gluteal', 'arm_relaxed', 'thigh_mid'];   // la app busca este nombre para saber si la página está al día
+  var PEDIDAS = TODAS.filter(function (k) { return (Q.get('s') || '').split(',').indexOf(k) >= 0; });
+  if (MODO !== 'completa' && !(MODO === 'elegir' && PEDIDAS.length)) MODO = 'basica';
   var INICIAL = Q.get('i') === '1';
   var PREVIEW = Q.get('preview') === '1';
   function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
@@ -97,9 +103,8 @@
     chest:       measure('chest', 'Pecho', 'A la altura de los pezones, con los brazos relajados y al soltar el aire con normalidad.', figure('40 56 120 132', '', tape(64, 136, 121), 'Cinta a la altura de los pezones')),
     calf:        measure('calf', 'Gemelo derecho', 'De pie con el peso en las dos piernas, por la parte más ancha de la pantorrilla.', figure('26 322 120 132', '', tape(68, 94, 366), 'Cinta en la parte más ancha del gemelo derecho'))
   };
-  var KEYS = MODO === 'completa'
-    ? ['chest', 'waist', 'umbilical', 'gluteal', 'arm_relaxed', 'arm_flexed', 'thigh_mid', 'calf']
-    : ['umbilical', 'gluteal', 'arm_relaxed', 'thigh_mid'];
+  var KEYS = MODO === 'completa' ? TODAS
+    : PEDIDAS.length ? PEDIDAS : BASICA_ANTERIOR;
 
   var measureFields = KEYS.map(function (k) { return SITES[k]; });
 
@@ -119,7 +124,7 @@
         'Si puedes, mídelo dos veces. Si no coincide, hazlo una tercera y apunta lo que más se repita.'
       ]}
     ]},
-    { key: 'medidas', name: 'Medidas', title: 'Tus medidas', desc: INICIAL ? 'Ocho perímetros, en centímetros. Son tu punto de partida.' : MODO === 'completa' ? 'Esta vez toca la medición completa: ocho perímetros.' : 'Cuatro perímetros, en centímetros.', fields: measureFields.concat([
+    { key: 'medidas', name: 'Medidas', title: 'Tus medidas', desc: INICIAL ? 'Ocho perímetros, en centímetros. Son tu punto de partida.' : MODO === 'completa' ? 'Esta vez toca la medición completa: ocho perímetros.' : MODO === 'elegir' ? 'Esta vez solo ' + (KEYS.length === 1 ? 'esta medida' : 'estas ' + KEYS.length + ' medidas') + ', en centímetros.' : (['Un', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis', 'Siete', 'Ocho'][KEYS.length - 1]) + ' perímetros, en centímetros.', fields: measureFields.concat([
       { id: 'comentarios', label: '¿Algo que comentar?', opt: true, type: 'textarea', ph: 'No tenía cinta y usé otra, estaba con la regla, hinchazón…' }
     ])},
     { key: 'fotos', name: 'Fotos', title: 'Las fotos', desc: 'Tres fotos que solo veo yo, para ver tu evolución. Mándalas por email.', fields: [
