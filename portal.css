@@ -1,0 +1,69 @@
+/* MADA · Enlace del cliente. Papel, tinta y máquina de escribir; el naranja, solo para marcar un entreno. */
+@font-face{font-family:"Courier Prime";font-display:swap;src:url(portal/courier-prime.woff2) format("woff2")}
+@font-face{font-family:Montserrat;font-weight:400 600;font-display:swap;src:url(portal/montserrat.woff2) format("woff2")}
+:root{--papel:#dbd2c3;--tinta:#564639;--naranja:#fe5c01;--maq:"American Typewriter","Courier Prime",monospace}
+*{box-sizing:border-box}
+html{background:var(--papel);-webkit-text-size-adjust:100%}
+body{margin:0 auto;max-width:520px;min-height:100vh;padding:16px 24px 64px;color:var(--tinta);font:400 16px/26px Montserrat,system-ui,sans-serif;background:url(portal/papel.jpg) 0 0/256px var(--papel);overflow-wrap:break-word}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:44px;margin:0 0 24px}
+header img{width:112px;height:auto;display:block;margin-left:-12px}
+h1{font:400 32px/38px var(--maq);margin:0 0 8px}
+h1:focus{outline:none}
+h2{font:400 22px/30px var(--maq);margin:40px 0 8px}
+h2.dia{margin-top:0}
+h3{font:600 16px/24px Montserrat,system-ui,sans-serif;margin:0}
+p{margin:0 0 12px}
+b{font-weight:600}
+.et{font:400 14px/20px var(--maq);letter-spacing:.18em;text-transform:uppercase;margin:0}
+.s{font-size:14px;line-height:21px}
+button{font:inherit;color:inherit;background:none;border:1.5px solid var(--tinta);min-height:44px;padding:8px 16px;border-radius:18px 14px 20px 15px;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button[aria-pressed=true],button.lleno{background:var(--tinta);color:var(--papel)}
+button.texto{border:0;padding:8px 0;text-decoration:underline;text-underline-offset:4px}
+:focus-visible{outline:2px solid var(--tinta);outline-offset:3px}
+@media (hover:hover){button:not([aria-pressed=true]):not(.lleno):not(.texto):hover{background:rgba(86,70,57,.09)}}
+.dias{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:16px 0 24px}
+.dias button{padding:0;text-align:center;font-family:var(--maq);min-height:48px;border-radius:12px 9px 13px 10px}
+.dias .hoy{text-decoration:underline;text-underline-offset:4px}
+.toma{display:grid;grid-template-columns:104px minmax(0,1fr);gap:8px;padding:12px 0;border-top:1px solid var(--tinta)}
+.toma .et{letter-spacing:.04em;line-height:24px}
+.toma p:last-child{margin:0}
+.toma p{margin:0 0 4px}
+.op{display:block;width:100%;margin:0 0 4px}
+.op span{display:block}
+.o{font-family:var(--maq)}
+.oscuro{color:var(--papel);background:var(--tinta);padding:20px;border-radius:20px 14px 22px 16px;margin:16px 0}
+.oscuro>:last-child{margin-bottom:0}
+.oscuro .et{margin-bottom:6px}
+.oscuro :focus-visible{outline-color:var(--papel)}
+.sello{display:flex;gap:12px;align-items:flex-start;margin:16px 0}
+.sello i{flex:none;width:14px;height:14px;margin-top:6px;background:var(--naranja);-webkit-mask:url(portal/mancha.svg) center/contain no-repeat;mask:url(portal/mancha.svg) center/contain no-repeat}
+.sello p{margin:0}
+button+nav{margin-top:24px}
+nav button{display:flex;width:100%;justify-content:space-between;gap:16px;align-items:center;min-height:56px;padding:12px 0;border:0;border-top:1px solid var(--tinta);border-radius:0;font-weight:600}
+nav button:after,summary:after{content:"";flex:none;width:9px;height:9px;border:solid var(--tinta);border-width:2px 2px 0 0;transform:rotate(45deg);margin-right:4px}
+summary{display:flex;justify-content:space-between;gap:16px;align-items:center;min-height:56px;padding:12px 0;border-top:1px solid var(--tinta);font-weight:600;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:after{transform:rotate(135deg);margin-top:-4px}
+details[open] summary:after{transform:rotate(-45deg);margin-top:4px}
+details>div{padding:0 0 20px}
+.fila{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 20px}
+.col{display:grid;gap:8px;margin:12px 0 20px}
+.ing{padding:12px 0;border-top:1px solid var(--tinta)}
+.ing p{margin:0}
+.grande{font:400 25px/34px var(--maq)}
+.compra{display:flex;gap:12px;align-items:center;min-height:48px;padding:8px 0;border-top:1px solid var(--tinta);cursor:pointer}
+.compra input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--tinta)}
+.compra span{flex:1;min-width:0}
+.compra em{font-style:normal;text-align:right;flex:none;max-width:45%}
+.compra small{display:block;font-size:14px;line-height:20px}
+.compra.ya span,.compra.ya em{text-decoration:line-through}
+.estado{font-size:14px;line-height:21px;border:1.5px solid var(--tinta);border-radius:14px 10px 15px 11px;padding:10px 14px;margin:0 0 20px}
+.brindis{position:fixed;left:24px;right:24px;bottom:max(20px,env(safe-area-inset-bottom));max-width:472px;margin:0 auto;background:var(--tinta);color:var(--papel);padding:12px 18px;border-radius:18px 14px 20px 15px}
+ul{margin:0 0 12px;padding-left:20px}
+li{margin-bottom:6px}
+.pie{margin-top:32px}
+[hidden]{display:none!important}
+@media (max-width:340px){body{padding-left:16px;padding-right:16px}.toma{grid-template-columns:minmax(0,1fr);gap:0}}
+@media print{nav,button,.dias,.pie{display:none}body{background:none}}
+@media (max-width:260px){.dias{grid-template-columns:repeat(4,1fr)}}
+.voz{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
