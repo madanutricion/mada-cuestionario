@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="only light">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>¿Cómo te fue? · mada nutrición</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mada.css?v=2026123001">
+</head>
+<body>
+<!-- MADA · «¿Cómo te fue?»: después de una sesión importante o de una prueba (parte 36, 25/12/2026). MADA_ENLACE_2
+     Enlace: ?k=token#n=nombre&s=<qué sesión o qué prueba> (app/cuestionario_link.py: `sesion` y `prueba`). Lo de detrás de «#» no
+     sale del teléfono y solo se lee si se hizo con ese token. Va al mismo doPost que el semanal con el token `s-<token>`: así no se
+     confunde con uno semanal y una app anterior lo deja en la hoja sin tocarlo (app/entreno_respuestas.py lo recoge). -->
+<div class="wrap">
+  <div id="invalid" style="display:none">
+    <div class="brand"><span class="wordmark">mada<sup>©</sup></span></div>
+    <div class="invalid-link">
+      <h2 class="step-title">Enlace no válido</h2>
+      <p class="step-desc" style="margin-top:8px;">Este enlace está incompleto.<br>Pide a tu nutricionista que te lo reenvíe.</p>
+    </div>
+  </div>
+  <div id="app" style="display:none"></div>
+</div>
+<script src="mada.js?v=2026123001"></script>
+<script>
+  // La misma dirección que en index.html
+  var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzDt5caDvdEflEsBOUBldg51Zm5GO_rv7yb8Tvi7xvp4FPO4zFOr2xmxoo-6ybuRs6Wqw/exec';
+
+  var Q = new URLSearchParams(location.search), H = new URLSearchParams(location.hash.slice(1));
+  var TOKEN = (Q.get('k') || '').trim(), NAME = (H.get('n') || '').trim(), PREVIEW = Q.get('preview') === '1';
+  // s|p | día | referencia | deporte | minutos | m (menor) t (lo rellena su madre o su padre) | nombre  ~ lo previsto por hora (solo la prueba)
+  var PARTS = window.MadaLink && MadaForm.TOKEN_RE.test(TOKEN) ? MadaLink.unpack(TOKEN, 'entreno', H.get('s')).split('~') : [''], I = PARTS[0].split('|');
+  if (I.length < 7 || !/^\d{4}-\d{2}-\d{2}$/.test(I[1])) document.getElementById('invalid').style.display = 'block';
+  else start();
+
+  function start() {
+    document.getElementById('app').style.display = 'block';
+    var RACE = I[0] === 'p', T = I[5].indexOf('t') >= 0, what = I[6], GI = MadaLink.PLANNED.sintomas;
+    var d = new Date(I[1] + 'T12:00:00'), monday = new Date(d); monday.setDate(d.getDate() - (d.getDay() + 6) % 7);
+    var DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+    var MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    var is = function () { var v = Array.prototype.slice.call(arguments); return function (api) { return v.indexOf(api.chip('como')) >= 0; }; };
+    var line = function (id, label, ph, showIf) { return { id: id, label: label, opt: true, type: 'text', ph: ph, showIf: showIf }; };
+    // Si contesta su madre o su padre, las opciones en primera persona se leen en tercera; se guarda lo mismo
+    var ELLOS = { 'No la hice': 'No la hizo', 'Me faltó energía': 'Le faltó energía', 'Me encontré mal': 'Se encontró mal', 'No la terminé': 'No la terminó', 'No salí': 'No salió', 'No me apetecía': 'No le apetecía' };
+    var say = function (opts) { return T ? opts.map(function (o) { return [o, ELLOS[o] || o]; }) : opts; };
+    var steps;
+    if (!RACE) {
+      steps = [{ key: 'sesion', name: T ? 'Su sesión' : 'Tu sesión', title: what, desc: 'Un momento y listo.', fields: [
+        { id: 'como', label: T ? '¿Cómo le fue?' : '¿Cómo te fue?', type: 'chips', layout: '', opts: say(['Muy bien', 'Bien', 'Regular', 'Mal', 'No la hice']) },
+        { id: 'influyo', label: '¿Qué influyó?', hint: 'Puedes marcar varias.', type: 'checks', showIf: is('Regular', 'Mal'),
+          opts: say(['Me faltó energía', 'Estómago', 'Cansancio o sueño', 'Calor o frío', 'Molestia o lesión', 'Me encontré mal', 'Otra cosa']) },
+        { id: 'sintomas', label: T ? '¿Qué notó?' : '¿Qué notaste?', type: 'checks', opts: GI, showIf: function (api) { return is('Regular', 'Mal')(api) && api.checks('influyo').indexOf('Estómago') >= 0; } },
+        { id: 'motivo', label: '¿Qué pasó?', type: 'chips', opts: say(MadaLink.PLANNED.motivos), showIf: is('No la hice') },
+        line('nota', '¿Algo que quieras contarme?', 'Lo que comiste antes, cómo acabaste…', function (api) { return !!api.chip('como'); })
+      ] }];
+    } else {
+      var out = is('No salí'), ran = function (api) { return !!api.chip('como') && !out(api); };
+      steps = [
+        { key: 'prueba', name: 'Cómo fue', title: what, desc: 'Lo que me cuentes sirve para preparar mejor la siguiente.', fields: [
+          { id: 'como', label: T ? '¿Cómo le fue?' : '¿Cómo te fue?', type: 'chips', opts: say(['Muy bien', 'Bien', 'Regular', 'Mal', 'No la terminé', 'No salí']) },
+          { id: 'motivo', label: '¿Qué pasó?', type: 'chips', opts: say(['Me encontré mal', 'Molestia o lesión', 'Estómago', 'Sin fuerzas', 'Otra cosa']), showIf: is('No la terminé', 'No salí') },
+          { id: 'energia_fin', label: T ? '¿Con qué energía acabó?' : '¿Con qué energía acabaste?', type: 'chips', opts: ['Con fuerza', 'Bien', 'Justa', 'Muy justa', 'Sin nada'], showIf: ran },
+          line('energia_cayo', T ? '¿Cuándo empezó a faltarle?' : '¿Cuándo empezó a faltarte?', 'Hacia el km 15, en la última hora…', function (api) { return ran(api) && ['Justa', 'Muy justa', 'Sin nada'].indexOf(api.chip('energia_fin')) >= 0; }),
+          { id: 'estomago', label: '¿Qué tal el estómago?', type: 'chips', opts: MadaLink.PLANNED.estomago, showIf: ran },
+          { id: 'sintomas', label: T ? '¿Qué notó?' : '¿Qué notaste?', type: 'checks', opts: GI, showIf: function (api) { return ran(api) && /Regular|Mal/.test(api.chip('estomago')); } },
+          { id: 'nota', label: '¿Quieres contarme algo más?', opt: true, type: 'textarea', ph: 'Lo que quieras', showIf: out }
+        ] },
+        { key: 'comida', name: 'Comida y bebida', title: 'Lo que ' + (T ? 'comió' : 'comiste') + ' y ' + (T ? 'bebió' : 'bebiste'), desc: 'De memoria vale. Lo que no recuerdes, déjalo.', fields: [
+          line('cena', T ? '¿Qué cenó la víspera?' : '¿Qué cenaste la víspera?', 'Pasta con tomate y pollo…', ran),
+          line('desayuno', T ? '¿Y antes de salir? ¿A qué hora?' : '¿Y antes de salir? ¿A qué hora?', 'Pan con mermelada, tres horas antes…', ran)
+        ].concat(PARTS.length > 1 ? [
+          { id: 'tomado', label: T ? 'Durante la prueba, ¿tomó lo previsto?' : 'Durante la prueba, ¿tomaste lo previsto?', type: 'grid', showIf: ran, foods: PARTS.slice(1),
+            levels: [['todo', 'Todo', 'Todo'], ['parte', 'Parte', 'Parte'], ['nada', 'Nada', 'Nada']] },
+          line('tomado_mas', '¿Algo distinto o a otra hora?', 'Un gel más en el avituallamiento…', ran)
+        ] : [line('tomado_mas', T ? '¿Qué tomó durante la prueba?' : '¿Qué tomaste durante la prueba?', 'Un gel a la hora, agua en cada avituallamiento…', ran)],
+          [line('bebida', '¿Qué tal con la bebida y el calor?', 'Pasé sed, hizo mucho calor…', ran)]) },
+        { key: 'proxima', name: 'La siguiente', title: 'Para la próxima', desc: 'Ya casi está.', fields: [
+          line('repetiria', T ? '¿Qué repetiríais?' : '¿Qué repetirías?', 'El desayuno, los geles…', ran),
+          line('cambiaria', T ? '¿Qué cambiaríais?' : '¿Qué cambiarías?', 'Empezar a comer antes…', ran),
+          { id: 'nota_fin', label: '¿Algo más que quieras contarme?', opt: true, type: 'textarea', ph: 'Lo que quieras', showIf: ran }
+        ] }
+      ];
+    }
+    var base = { token: 's-' + TOKEN, week_start: MadaForm.localISO(monday).slice(0, 10), tipo: RACE ? 'prueba' : 'sesion', dia: I[1], ref: I[2], nombre: what };
+    if (I[3]) base.deporte = MadaLink.SPORT_CODES[I[3]] || 'other';
+    if (+I[4]) base.min = +I[4];
+    MadaForm.mount({
+      root: '#app',
+      brand: { kicker: (T ? 'Su ' : 'Tu ') + (RACE ? 'prueba' : 'entreno'), greeting: T ? (NAME ? 'El entreno de ' + NAME : 'Hola') : NAME ? 'Hola, ' + NAME : 'Hola',
+               meta: what + ', ' + DAYS[d.getDay()] + ' ' + d.getDate() + ' de ' + MONTHS[d.getMonth()] },
+      draftKey: 'mada_q_s_' + TOKEN + '_' + I[2] + '_' + I[1] + (PREVIEW ? '_preview' : ''),
+      execUrl: EXEC_URL, base: base, numeric: true, preview: PREVIEW, requireAnswer: true, steps: steps,
+      sentNote: function (day) { return 'Ya me lo contaste el ' + day + '. Si te falta algo, escribe solo eso y vuelve a enviarlo: se junta con lo anterior.'; },
+      transform: function (x) { if (x.nota_fin) { x.nota = x.nota_fin; delete x.nota_fin; } return x; },
+      success: { title: 'Gracias', text: 'Ya lo tengo. Lo tendré en cuenta para lo que viene.',
+        textFor: function (x) { return /^No la terminé|^No salí/.test(x.como || '') ? 'Siento que no saliera como ' + (T ? 'quería' : 'querías') + '. Lo miro con calma y lo vemos juntos.' : ''; },
+        titleFor: function () { return NAME && !T ? 'Gracias, ' + NAME : 'Gracias'; } }
+    });
+  }
+</script>
+</body>
+</html>
