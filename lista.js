@@ -1,6 +1,6 @@
 /* MADA · Lista de la compra del cliente (L1: plato a plato por día).
    Página estática (GitHub Pages). Lee su lista con GET EXEC_URL?lista=<token> ({ok, data|error}) y envía lo que
-   elige con POST no-cors {form:'lista', token, week, submission_id, choices:[{weekday, slot, dish_id}]}.
+   elige con POST {form:'lista', token, week, submission_id, choices:[{weekday, slot, dish_id}]}.
    Todo texto que viene del endpoint se pinta con textContent / createElement. Funciones puras en window.Lista. */
 (function (root) {
   'use strict';
@@ -72,7 +72,7 @@
         if (a.buy && a.buy.size_g > 0) {
           var n = Math.max(1, Math.ceil(Math.round((a.g / a.buy.size_g - 0.1) * 1e6) / 1e6));
           var lab = n + ' ' + (n === 1 ? a.buy.label : plural(a.buy.label));
-          it = { n: a.n, key: k, g: Math.round(a.g), buy_n: n, buy_label: lab, g_label: fmtGrams(a.g, a.u), u: a.u };
+          it = { n: a.n, key: k, g: Math.round(a.g), buy_n: n, buy_label: lab, g_label: fmtGrams(a.g, a.u), u: a.u, cap: Math.floor((n + 0.1) * a.buy.size_g) };
         } else {
           var g = Math.ceil(Math.round(a.g * 1e6) / 1e6 / 10) * 10;
           it = { n: a.n, key: k, g: g, buy_n: null, buy_label: null, g_label: fmtGrams(g, a.u), u: a.u };
@@ -200,7 +200,7 @@
   var app = doc.getElementById('lista-app');
   var token = (new URLSearchParams(root.location.search).get('t') || '').trim();
   var S = { payload: null, offline: false, week: '', defWeek: '', choices: {}, ticks: Object.create(null), view: 'elegir', day: 'lun',
-    lastSent: '', openMenu: false, toast: '' };
+    lastSent: '', pend: null, openMenu: false, toast: '' };
   var toastTimer = null;
 
   function store(k, v) { try { if (v === null) root.localStorage.removeItem(k); else root.localStorage.setItem(k, v); } catch (e) {} }
@@ -209,8 +209,31 @@
   function wk(suffix) { return 'mada_lista:' + token + ':' + S.week + ':' + suffix; }
   function safeTicks(raw) {
     var t = Object.create(null);
-    if (raw && typeof raw === 'object') Object.keys(raw).forEach(function (k) { if (raw[k]) t[k] = 1; });
+    if (raw && typeof raw === 'object') Object.keys(raw).forEach(function (k) { if (raw[k]) t[k] = raw[k] === true ? 1 : +raw[k] || 1; });
     return t;
+  }
+  // Lo tachado guarda cuántos gramos cubre lo comprado (`cap` = los envases enteros): si luego se elige otro plato y
+  // hace falta más, vuelve a salir sin tachar; si basta con el mismo bote, sigue tachado
+  // (1 = tachado con la versión anterior, que no lo apuntaba)
+  function isTicked(it) { return has(S.ticks, it.key) && (S.ticks[it.key] === 1 || it.g <= S.ticks[it.key] * 1.01); }
+  // Listas de hace más de cinco semanas fuera del teléfono
+  function purge() {
+    try {
+      var limit = Date.now() - 35 * 864e5, old = [];
+      for (var i = 0; i < root.localStorage.length; i++) {
+        var k = root.localStorage.key(i), m = /^mada_lista:[^:]+:(\d{4}-\d{2}-\d{2}):[a-z]$/.exec(k || '');
+        if (m && new Date(m[1] + 'T12:00:00').getTime() < limit) old.push(k);
+      }
+      old.forEach(function (k) { root.localStorage.removeItem(k); });
+    } catch (e) {}
+  }
+  // fetch con tiempo límite: con mala cobertura, «Cargando…» se quedaba para siempre
+  function ask(url, opts, ms) {
+    var ab = typeof root.AbortController === 'function' ? new root.AbortController() : null, timer;
+    if (ab) opts.signal = ab.signal;
+    var late = new Promise(function (_, no) { timer = root.setTimeout(function () { no(Object.assign(new Error('tarde'), { tarde: true })); if (ab) ab.abort(); }, ms); });
+    var req; try { req = Promise.resolve(root.fetch(url, opts)); } catch (e) { req = Promise.reject(e); }
+    return Promise.race([req, late]).then(function (r) { root.clearTimeout(timer); return r; }, function (e) { root.clearTimeout(timer); throw e; });
   }
   function parse(s) { try { return JSON.parse(s); } catch (e) { return null; } }
 
@@ -269,12 +292,18 @@
     S.week = w; S.view = 'elegir';
     S.choices = Lista.cleanChoices(S.payload, parse(load(wk('c'))));
     S.ticks = safeTicks(parse(load(wk('t'))));
-    S.lastSent = load(wk('s')) || '';
+    S.lastSent = load(wk('s')) || ''; S.pend = null;
     S.openMenu = false;
     render();
   }
 
   function render() {
+    // Se repinta entero: el foco vuelve al botón equivalente (si no, con lector de pantalla se empieza desde arriba cada vez)
+    var act = doc.activeElement, mark = act && app.contains(act) ? act.getAttribute('data-f') : null;
+    paint();
+    if (mark) { var again = app.querySelector('[data-f="' + mark + '"]'); if (again) again.focus({ preventScroll: true }); }
+  }
+  function paint() {
     clear();
     app.appendChild(header());
     app.appendChild(S.view === 'lista' ? listView() : pickView());
@@ -297,7 +326,7 @@
       var done = Lista.complete(S.choices, day);
       var cls = 'tab' + (day === S.day ? ' on' : '') + (done ? ' done' : '');
       var b = btn(cls, DAY_LETTER[day] + (done ? ' ✓' : ''), function () { S.day = day; render(); },
-        { 'aria-pressed': day === S.day ? 'true' : 'false', 'aria-label': DAY_NAME[day] + (done ? ', completo' : '') });
+        { 'data-f': 'd-' + day, 'aria-pressed': day === S.day ? 'true' : 'false', 'aria-label': DAY_NAME[day] + (done ? ', completo' : '') });
       if (day === S.day) b.setAttribute('aria-current', 'true');
       tabs.appendChild(b);
     });
@@ -309,7 +338,7 @@
       sec.appendChild(h);
       var cur = (S.choices[S.day] || {})[slot];
       S.payload.slots[slot].forEach(function (d) {
-        var b = btn('dish' + (cur === d.id ? ' on' : ''), null, function () { choose(slot, d.id); }, { 'aria-pressed': cur === d.id ? 'true' : 'false' });
+        var b = btn('dish' + (cur === d.id ? ' on' : ''), null, function () { choose(slot, d.id); }, { 'data-f': slot + '-' + d.id, 'aria-pressed': cur === d.id ? 'true' : 'false' });
         var txt = el('span', 'dtxt');
         txt.appendChild(el('span', 'dname', d.name));
         txt.appendChild(el('span', 'dsub', d.ings.length === 1 ? '1 ingrediente' : d.ings.length + ' ingredientes'));
@@ -318,7 +347,7 @@
       });
       var sp = el('div', 'specials');
       Object.keys(SPECIAL).forEach(function (id) {
-        sp.appendChild(btn('chip' + (cur === id ? ' on' : ''), SPECIAL[id], function () { choose(slot, id); }, { 'aria-pressed': cur === id ? 'true' : 'false' }));
+        sp.appendChild(btn('chip' + (cur === id ? ' on' : ''), SPECIAL[id], function () { choose(slot, id); }, { 'data-f': slot + '-' + id, 'aria-pressed': cur === id ? 'true' : 'false' }));
       });
       sec.appendChild(sp);
       wrap.appendChild(sec);
@@ -349,20 +378,28 @@
     send();
     render();
     if (root.scrollTo) root.scrollTo(0, 0);
+    var h = app.querySelector('.back'); if (h) h.focus({ preventScroll: true });
   }
 
+  // 2026-12-25: se lee la respuesta (antes, en no-cors, se daba por enviado aunque el servidor dijera que no). Si el
+  // navegador no deja leerla, se repite en no-cors con el mismo identificador. Nunca bloquea la vista de la lista.
   function send() {
     var list = flatten(S.choices);
     var canon = JSON.stringify(list);
     if (!list.length || canon === S.lastSent) return;
-    var body = { form: 'lista', token: token, week: S.week, submission_id: submissionId(), choices: list };
-    S.lastSent = canon;                         // no se reenvía si no cambia; si falla el envío no bloquea la vista
-    store(wk('s'), canon);
-    try {
-      var p = root.fetch(root.EXEC_URL, { method: 'POST', mode: 'no-cors', credentials: 'omit', redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
-      if (p && p.catch) p.catch(function () { S.lastSent = ''; store(wk('s'), null); });
-    } catch (e) { S.lastSent = ''; store(wk('s'), null); }
+    if (!S.pend || S.pend.canon !== canon) S.pend = { canon: canon, id: submissionId() };
+    var week = S.week, body = { form: 'lista', token: token, week: week, submission_id: S.pend.id, choices: list };
+    var opts = function (mode) { return { method: 'POST', mode: mode, credentials: 'omit', redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) }; };
+    var k = wk('s');
+    S.lastSent = canon;                         // mientras va, no se manda otra vez
+    var failed = function () { if (S.week === week && S.lastSent === canon) S.lastSent = ''; };       // se vuelve a intentar al ver la lista
+    ask(root.EXEC_URL, opts('cors'), 30000).then(function (r) { return r.json().catch(function () { return null; }); }).then(function (j) {
+      if (j && j.ok === true) store(k, canon); else failed();
+    }, function (e) {
+      if (e && e.tarde) return failed();
+      return ask(root.EXEC_URL, opts('no-cors'), 30000).then(function () { store(k, canon); }, failed);
+    });
   }
 
   function listView() {
@@ -380,11 +417,11 @@
       var sec = el('section', 'lsec');
       sec.appendChild(el('h3', null, s.label));
       s.items.forEach(function (it) {
-        var ticked = has(S.ticks, it.key);
+        var ticked = isTicked(it);
         var lab = el('label', 'li' + (ticked ? ' tick' : ''));
         var cb = el('input'); cb.type = 'checkbox'; cb.checked = ticked;
         cb.addEventListener('change', function () {
-          if (cb.checked) S.ticks[it.key] = 1; else delete S.ticks[it.key];
+          if (cb.checked) S.ticks[it.key] = Math.max(2, Math.ceil(it.cap || it.g)); else delete S.ticks[it.key];
           lab.className = 'li' + (cb.checked ? ' tick' : '');
           store(wk('t'), JSON.stringify(S.ticks));
         });
@@ -462,10 +499,7 @@
   function start() {
     if (!TOKEN_RE.test(token)) { message(INVALID); return; }
     clear(); app.appendChild(header()); app.appendChild(el('p', 'note loading', 'Cargando tu lista…', { role: 'status' }));
-    var req;
-    try { req = root.fetch(root.EXEC_URL + '?lista=' + encodeURIComponent(token), { credentials: 'omit' }); }
-    catch (e) { fallback(); return; }
-    Promise.resolve(req).then(function (r) { return r.json(); }).then(function (j) {
+    ask(root.EXEC_URL + '?lista=' + encodeURIComponent(token), { credentials: 'omit' }, 25000).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.ok === true) {
         var p = Lista.validate(j.data);
         if (!p) { fallback(); return; }
@@ -477,5 +511,8 @@
     }).catch(fallback);
   }
 
+  purge();
   start();
+  // Con los archivos guardados en el móvil, la lista ya vista se abre también sin cobertura (sw.js; 2026-12-25)
+  if (root.navigator && root.navigator.serviceWorker) root.navigator.serviceWorker.register('sw.js', { scope: 'lista.html' }).catch(function () {});
 })(typeof window !== 'undefined' ? window : globalThis);
