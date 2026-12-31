@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="only light">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <title>Cuestionario inicial · mada nutrición</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Jost:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="mada.css?v=2026122201">
+<link rel="stylesheet" href="mada.css?v=2026123001">
 </head>
 <body>
 <!-- MADA · Cuestionario inicial por perfiles (v3, 2026-10-01).
@@ -21,7 +22,7 @@
      pestaña INICIAL (todo viaja en raw_json) → la app crea el cliente tras la revisión.
      Motor y estilos: mada.js / mada.css (compartidos con el cuestionario semanal). -->
 <div class="wrap"><div id="app"></div></div>
-<script src="mada.js?v=2026122201"></script>
+<script src="mada.js?v=2026123001"></script>
 <script>
   var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzDt5caDvdEflEsBOUBldg51Zm5GO_rv7yb8Tvi7xvp4FPO4zFOr2xmxoo-6ybuRs6Wqw/exec';
   var CONTACT_EMAIL = 'madanutricion@gmail.com';   // confirmado por el usuario el 2026-10-02
@@ -61,6 +62,11 @@
     'Derechos: acceso, rectificación, supresión, oposición, limitación y portabilidad, que pueden ejercer tanto la persona menor como su madre, padre o tutor legal escribiendo a ese email. ' +
     'También se puede reclamar ante la Agencia Española de Protección de Datos (www.aepd.es).';
 
+  // Lo del sueño se detalla si no descansa bien; si ya estaba contestado en un borrador, sigue a la vista
+  function badSleep(id) { return function (api) { return !!api.chip(id) || /^(A veces|No)$/.test(api.chip('buen_descanso') || ''); }; }
+  // Entrena algo (lo de caminar no cuenta): entonces interesa qué come alrededor
+  function trains(api) { return api.checks('actividad_fisica').some(function (a) { return ACTIVITY_SPORT[a]; }); }
+
   // ── Catálogo de pasos ──
   var STEP_DEFS = {
     sobre_ti: { name: 'Sobre ti', title: 'Tus datos', desc: 'Para identificarte y poder contactar contigo.', fields: [
@@ -73,27 +79,33 @@
       { id: 'como_conociste', label: '¿Cómo me has conocido?', opt: true, type: 'chips', opts: ['Redes sociales', 'Antiguos pacientes', 'Amigos', 'Otro'] }
     ]},
     medidas: { name: 'Medidas', title: 'Tus medidas', desc: 'Un punto de partida; ya lo afinamos en consulta.', fields: [
-      { id: 'altura_cm', label: 'Altura', type: 'number', unit: 'cm', ph: '170' },
-      { id: 'peso_actual', label: 'Peso actual', type: 'number', unit: 'kg', ph: '70' },
+      { id: 'altura_cm', label: 'Altura', type: 'number', unit: 'cm', ph: '170', min: 90, max: 230, help: 'va en centímetros (por ejemplo, 170)' },
+      { id: 'peso_actual', label: 'Peso actual', type: 'number', unit: 'kg', ph: '70', min: 15, max: 300, help: 'puede que falte la coma (por ejemplo, 82,8)' },
       { id: 'peso_habitual', label: 'Peso habitual', hint: 'Si has tenido variaciones de peso, especifícalas.', type: 'textarea', ph: 'Mi peso de siempre es ~68 kg; el año pasado llegué a 75…' }
     ]},
     objetivo: { name: 'Objetivo', title: 'Tu objetivo', desc: 'Para orientar el plan desde el primer día.', fields: [
       { id: 'objetivo', label: '¿Qué quieres conseguir?', hint: 'Puedes marcar más de uno.', type: 'checks', opts: ['Perder grasa', 'Ganar músculo', 'Rendimiento deportivo', 'Salud', 'Mejorar hábitos'] },
-      { id: 'peso_objetivo', label: 'Peso en el que te verías bien', opt: true, type: 'number', unit: 'kg', ph: '70' },
+      { id: 'peso_objetivo', label: 'Peso en el que te verías bien', opt: true, type: 'number', unit: 'kg', ph: '70', min: 15, max: 300, help: 'puede que falte la coma (por ejemplo, 82,8)' },
       { id: 'motivo', label: 'Cuéntame más', type: 'textarea', ph: 'Qué quieres conseguir a corto y largo plazo, qué te ha traído hasta aquí…' },
       { id: 'asesoramientos_previos', label: '¿Has hecho otros asesoramientos nutricionales? ¿Qué tal?', opt: true, type: 'textarea', ph: 'Con quién, cuándo y cómo te fue…' }
     ]},
-    salud: { name: 'Salud', title: 'Tu salud', desc: 'Para un plan seguro. Déjalo en blanco si no aplica.', fields: [
+    salud: { name: 'Salud', title: 'Tu salud', desc: 'Para que tu plan sea seguro necesito que contestes a las dos preguntas con *. Lo demás, déjalo en blanco si no aplica.', fields: [
+      // 30/12/2026 (Oier): alergias y medicación no se pueden dejar en blanco; un hueco no decía si no tenía o si se le había pasado (ver validateStep y transform)
+      { id: 'alergia_tiene', label: '¿Tienes alguna alergia o intolerancia?', hint: 'A alimentos o a medicamentos.', req: true, type: 'chips', opts: ['No', ['Sí', 'Sí, a…'], 'No lo sé'] },
+      { id: 'alergias', label: '¿A qué?', hint: 'Marca todo lo que te afecte.', showIf: { alergia_tiene: 'Sí' }, type: 'checks', opts: ['Gluten', 'Lácteos', 'Huevos', ['Frutos de cáscara', 'Frutos secos (nueces, almendras…)'], 'Cacahuetes', 'Soja', 'Pescado', 'Crustáceos', 'Moluscos', 'Sésamo', 'Apio', 'Mostaza', 'Sulfitos', 'Altramuces'] },
+      { id: 'alergia_otra', label: '¿A algo que no está en la lista?', opt: true, noSend: true, showIf: { alergia_tiene: 'Sí' }, type: 'text', ph: 'Kiwi, melocotón, penicilina…' },
+      { id: 'alergia_reaccion', label: '¿Qué te pasa cuando lo tomas?', hint: 'Si son varias cosas, dime qué te pasa con cada una.', req: true, showIf: { alergia_tiene: 'Sí' }, type: 'textarea', ph: 'Con la leche, hinchazón y gases; con el kiwi se me hincha la boca…' },
       // 2026-12-11 (R2): tipo de alimentación con un tono respetuoso; vegana/vegetariana crean la restricción «dieta» en la app
       { id: 'alimentacion', label: '¿Sigues algún tipo de alimentación en concreto?', hint: 'Vegetariana: sin carne ni pescado; huevo y lácteos sí.', type: 'chips', opts: ['Omnívora', 'Vegetariana', 'Vegana', 'Otra'] },
       { id: 'alimentacion_otra', label: 'Cuéntame cuál', opt: true, showIf: { alimentacion: 'Otra' }, type: 'text', ph: 'Sin gluten por elección, halal, flexitariana…' },
-      { id: 'alergias', label: 'Alergias e intolerancias', hint: 'Marca las que te afecten: el plan las tendrá en cuenta automáticamente.', type: 'checks', opts: ['Gluten', 'Lácteos', 'Huevos', 'Frutos de cáscara', 'Cacahuetes', 'Soja', 'Pescado', 'Crustáceos', 'Moluscos', 'Sésamo', 'Apio', 'Mostaza', 'Sulfitos', 'Altramuces'] },
       { id: 'alergias_otras', label: 'Otros alimentos que no puedes o no quieres comer', opt: true, type: 'text', ph: 'Fresas, cerdo, picante…' },
       { id: 'digestivo', label: '¿Molestias digestivas habituales?', type: 'checks', none: 'Ninguna', opts: ['Ninguna', 'Hinchazón', 'Gases', 'Estreñimiento', 'Diarrea', 'Reflujo / acidez', 'Náuseas'] },
       { id: 'digestivo_detalle', label: '¿Cuándo y con qué alimentos?', opt: true, type: 'text', ph: 'Después de las legumbres, por la noche…' },
       { id: 'patologias', label: '¿Alguna patología, alteración o enfermedad actual?', hint: 'Digestiva, tiroides, diabetes, tensión, colesterol, cirugías…', type: 'textarea', ph: 'Indícalas todas' },
-      { id: 'antecedentes', label: 'Enfermedades en familiares cercanos', hint: 'Padres, herman@s, tí@s, abuel@s: digestivo, colesterol, diabetes, tiroides, cáncer, obesidad…', opt: true, type: 'textarea', ph: 'Indica cuál/es' },
-      { id: 'medicacion', label: 'Medicación, suplementación o herbolario', hint: 'Actual o reciente: nombre, dosis, hora y duración. Incluye antigua/crónica y reacciones adversas.', type: 'textarea', ph: 'Nombre, dosis, cuándo…' },
+      { id: 'antecedentes', label: 'Enfermedades en familiares cercanos', hint: 'Padres, hermanos, tíos o abuelos: digestivo, colesterol, diabetes, tiroides, cáncer, obesidad…', opt: true, type: 'textarea', ph: 'Indica cuál/es' },
+      { id: 'medicacion_tiene', label: '¿Tomas algún medicamento, aunque sea de vez en cuando?', hint: 'Por ejemplo, ibuprofeno o la píldora.', req: true, type: 'chips', opts: ['No', 'Sí', 'No lo sé'] },
+      { id: 'medicacion', label: '¿Cuál y para qué?', hint: 'Nombre, dosis y cada cuánto. Si no recuerdas el nombre, dime para qué es.', req: true, showIf: { medicacion_tiene: 'Sí' }, type: 'textarea', ph: 'Ibuprofeno 400 mg, para la regla, dos o tres días al mes…' },
+      { id: 'suplementos', label: '¿Tomas algún suplemento o producto de herbolario?', opt: true, type: 'textarea', ph: 'Magnesio por la noche, vitamina D, valeriana…' },
       { id: 'documentacion', label: '¿Analíticas o pruebas médicas recientes?', opt: true, type: 'textarea', ph: 'Sí, te las envío por email/Drive / No' }
     ]},
     dia: { name: 'Día a día', title: 'Tu día a día', desc: 'Tu rutina y hábitos me ayudan a que el plan encaje contigo.', fields: [
@@ -106,14 +118,14 @@
       { id: 'dia_a_dia_otros', label: 'Otras aportaciones de tu día a día', opt: true, type: 'textarea', ph: 'Aficiones, nivel de estrés, lo que quieras…' }
     ]},
     cocina: { name: 'Cocina', title: 'Hábitos en la cocina', desc: 'Cómo y qué sueles cocinar.', fields: [
-      { id: 'cocina_tiempo', label: '¿Cocinas y tienes tiempo, o vas más de comida rápida?', type: 'textarea', ph: 'Cuéntame tu manejo y tiempo en la cocina…' },
+      { id: 'cocina_tiempo', label: '¿Cuánto tiempo sueles tener para cocinar?', type: 'textarea', ph: 'Entre semana 20 minutos, el domingo cocino para varios días…' },
       { id: 'cocciones_disponibles', label: 'Métodos de cocción que tienes disponibles', type: 'checks', opts: ['Plancha', 'Cocido', 'Vapor', 'Horno', 'Microondas', 'Airfryer', 'Freidora', 'Barbacoa'] },
       { id: 'guarniciones', label: 'Guarniciones que más usas', opt: true, type: 'textarea', ph: 'Cremas de verdura, salteados, ensaladas, patata, arroz…' },
       { id: 'aceite', label: '¿Qué aceite usas para cocinar y para aliñar en crudo?', opt: true, type: 'text', ph: 'Oliva virgen extra, girasol…' },
       { id: 'integral_blanco', label: 'El pan, pasta o harinas que consumes, ¿integrales o blancos?', type: 'chips', opts: ['Integrales', 'Blancos', 'Ambos'] },
       { id: 'hora_hambre', label: '¿En qué momento del día tienes más hambre?', opt: true, type: 'text', ph: 'Media tarde, antes de cenar…' },
-      { id: 'num_frutas_dia', label: 'Nº de frutas al día', type: 'select', min: 0, max: 10 },
-      { id: 'num_legumbres_semana', label: 'Nº de legumbres a la semana', type: 'select', min: 0, max: 10 }
+      { id: 'num_frutas_dia', label: '¿Cuántas piezas de fruta comes al día?', type: 'select', min: 0, max: 10 },
+      { id: 'num_legumbres_semana', label: '¿Cuántos días a la semana comes legumbre?', type: 'select', min: 0, max: 10 }
     ]},
     preferencias: { name: 'Preferencias', title: 'Tus preferencias', desc: 'Marca cuánto te gusta cada grupo de alimentos.', fields: [
       { id: 'preferencias', label: '', type: 'grid', foods: GRID_FOODS, levels: GRID_LEVELS }
@@ -130,7 +142,7 @@
       { id: 'deporte_principal', label: 'Tu deporte principal', type: 'chips', opts: ['Carrera', 'Ciclismo', 'Duatlón / triatlón', 'Natación', 'Fuerza / gimnasio', 'CrossFit / HIIT', 'Deporte de equipo', 'Otro'] },
       { id: 'nivel', label: 'Tu nivel', type: 'chips', opts: ['Recreativo', 'Amateur competitivo', 'Federado'] },
       { id: 'anos_practica', label: '¿Cuántos años llevas?', opt: true, type: 'number', unit: 'años', ph: '5', int: true, min: 0, max: 70 },
-      { id: 'fase', label: '¿En qué fase de la temporada estás?', opt: true, type: 'chips', opts: ['Base', 'Específica', 'Competición', 'Descanso'] },
+      { id: 'fase', label: '¿En qué fase de la temporada estás?', opt: true, type: 'chips', opts: [['Base', 'Cogiendo fondo'], ['Específica', 'Preparando una prueba'], ['Competición', 'Compitiendo'], ['Descanso', 'Descansando']] },
       { id: 'material', label: '¿Con qué mides tus entrenos?', hint: 'Si usas alguno, te pediré el dato en cada sesión: afina mucho el cálculo de lo que gastas.', opt: true, type: 'checks', opts: [HR_GEAR, POWER_GEAR, 'Báscula de bioimpedancia'] }
     ]},
     actividad: { name: 'Actividad', title: 'Actividad física', desc: 'Tu nivel de movimiento y ejercicio.', fields: [
@@ -170,8 +182,8 @@
       { id: 'horario_sueno', label: 'Hora de levantarte y de acostarte', type: 'text', ph: 'Ej. me levanto 7:00, me acuesto 23:30' },
       { id: 'horas_sueno', label: '¿Cuánto sueles dormir?', type: 'chips', opts: ['Menos de 6 h', '6–7 h', '7–8 h', 'Más de 8 h'] },
       { id: 'buen_descanso', label: '¿Consideras que descansas bien?', type: 'chips', opts: ['Sí', 'A veces', 'No'] },
-      { id: 'cuesta_conciliar', label: '¿Te cuesta conciliar el sueño?', type: 'chips', opts: ['No', 'A veces', 'Sí'] },
-      { id: 'pantallas_antes_dormir', label: '¿Usas pantallas antes de dormir (móvil, TV, tablet)?', type: 'chips', opts: ['No', 'A veces', 'Sí'] }
+      { id: 'cuesta_conciliar', showIf: badSleep('cuesta_conciliar'), label: '¿Te cuesta conciliar el sueño?', type: 'chips', opts: ['No', 'A veces', 'Sí'] },
+      { id: 'pantallas_antes_dormir', showIf: badSleep('pantallas_antes_dormir'), label: '¿Usas pantallas antes de dormir (móvil, TV, tablet)?', type: 'chips', opts: ['No', 'A veces', 'Sí'] }
     ]},
     enviar: { name: 'Enviar', title: 'Antes de enviar', desc: 'Un último paso y lo tengo todo.', fields: [
       { id: 'consent_at', label: 'Protección de datos', type: 'consent', text: 'He leído la información y acepto que se traten mis datos, incluidos los de salud, para elaborar y seguir mi plan nutricional.', legal: LEGAL }
@@ -189,9 +201,18 @@
     });
     return out;
   }
+  // Quien entrena sin ser su perfil: las tres preguntas que cambian el plan, con las claves del deportista. Si no entrena, el paso se salta.
+  STEP_DEFS.comer_breve = { name: 'Entreno y comida', title: 'Comer alrededor del entreno', desc: 'Lo que haces hoy, tal cual.', fields:
+    STEP_DEFS.comer_entreno.fields.filter(function (f) { return ['pre_entreno', 'durante_entreno', 'post_entreno'].indexOf(f.id) >= 0; })
+      .map(function (f) { var c = {}, k; for (k in f) c[k] = f[k]; c.showIf = trains; return c; }) };
   STEP_DEFS.sobre_ti_menor = variant(STEP_DEFS.sobre_ti, { change: {
     email: { label: 'Email', hint: 'El tuyo o el de tu madre, padre o tutor.' },
     estado_hormonal: { label: 'Tu ciclo', opts: ['Ciclo regular', 'Ciclo irregular', 'Anticonceptivos hormonales', 'No tengo la regla', 'Embarazo'] }
+  }});
+  // Una sola vez, para calcular lo que necesita comer. Ni el peso de antes ni el que querría
+  STEP_DEFS.medidas_menor = variant(STEP_DEFS.medidas, { desc: 'Solo para calcular cuánto necesitas comer. No te lo volveré a pedir cada semana.', omit: ['peso_habitual'] });
+  STEP_DEFS.objetivo_menor = variant(STEP_DEFS.objetivo, { omit: ['peso_objetivo'], change: {
+    objetivo: { opts: ['Comer mejor y crecer bien', 'Ganar músculo', 'Rendimiento deportivo', 'Salud', 'Mejorar hábitos'] }
   }});
   STEP_DEFS.dia_menor = variant(STEP_DEFS.dia, { omit: ['situacion_economica'], change: {
     trabajo: { label: '¿Qué estudias o a qué te dedicas?', ph: 'Bachillerato, FP, trabajo…' },
@@ -318,10 +339,12 @@
     { id: 'tca_tratamientos_detalle', label: '¿Qué te ayudó y qué no?', opt: true, type: 'textarea', ph: 'Cuándo fue y cómo te sentiste' }
   ]};
   STEP_DEFS.salud_tca = (function () {
-    var base = variant(STEP_DEFS.salud, { desc: 'Para acompañarte con seguridad. Deja en blanco lo que no aplique.', change: {
+    var base = variant(STEP_DEFS.salud, { desc: 'Para acompañarte con seguridad necesito que contestes a las dos preguntas con *. Lo demás, déjalo en blanco si no aplica.', change: {
       patologias: { hint: 'Diabetes, celiaquía, tiroides, enfermedad inflamatoria intestinal, osteoporosis o fracturas, problemas de corazón…' },
       antecedentes: { hint: 'Padres, herman@s, abuel@s: trastornos de la conducta alimentaria, depresión, ansiedad, diabetes, obesidad…' },
-      medicacion: { hint: 'Nombre, dosis y desde cuándo. Incluye laxantes, diuréticos y productos para adelgazar o para el apetito, si los tomas.' },
+      medicacion_tiene: { hint: 'Por ejemplo, ibuprofeno o la píldora. También laxantes o diuréticos.' },
+      medicacion: { hint: 'Nombre, dosis y desde cuándo. Si no recuerdas el nombre, dime para qué es.' },
+      suplementos: { hint: 'También productos para adelgazar o para el apetito.' },
       documentacion: { label: '¿Analítica o electrocardiograma recientes?', ph: 'Sí, de hace dos meses; te la envío por email / No' }
     }});
     base.fields.unshift({ id: 'tca_senales', label: '¿Has notado algo de esto últimamente?', type: 'checks', none: 'Nada de esto',
@@ -381,16 +404,16 @@
 
   var PROFILES = {
     general: { kicker: 'Primera consulta', greeting: 'Cuéntame sobre ti', meta: 'Cuanto más detalle, mejor tu plan. Se trata todo de forma confidencial.',
-      steps: ['sobre_ti', 'medidas', 'objetivo', 'salud', 'dia', 'cocina', 'preferencias', 'un_dia', 'actividad', 'descanso', 'enviar'] },
+      steps: ['sobre_ti', 'medidas', 'objetivo', 'salud', 'dia', 'cocina', 'preferencias', 'un_dia', 'actividad', 'comer_breve', 'descanso', 'enviar'] },
     deportista: { kicker: 'Primera consulta · deportistas', greeting: 'Cuéntame cómo entrenas', meta: 'Unos 15 minutos. Con tus entrenos al detalle, el plan sale ajustado a lo que gastas de verdad.',
       steps: ['sobre_ti', 'medidas', 'objetivo', 'salud', 'dia', 'cocina', 'preferencias', 'un_dia', 'deporte', 'actividad', 'comer_entreno', 'competiciones', 'descanso', 'enviar'] },
     // Mismos pasos y claves que el general; `defs` cambia la definición de tres de ellos
-    menor: { kicker: 'Primera consulta · menores de edad', greeting: 'Cuéntame sobre ti', meta: 'Rellénalo tú. En el último paso hará falta tu madre, tu padre o tu tutor legal un minuto para autorizarlo.',
-      steps: ['sobre_ti', 'medidas', 'objetivo', 'salud', 'dia', 'cocina', 'preferencias', 'un_dia', 'actividad', 'descanso', 'enviar'],
-      defs: { sobre_ti: 'sobre_ti_menor', dia: 'dia_menor', enviar: 'enviar_menor' } },
+    menor: { kicker: 'Primera consulta · menores de edad', greeting: 'Cuéntame sobre ti', meta: 'Podéis rellenarlo juntos: las preguntas son sobre quien va a llevar el plan. En el último paso lo autoriza su madre, su padre o su tutor legal.',
+      steps: ['sobre_ti', 'medidas', 'objetivo', 'salud', 'dia', 'cocina', 'preferencias', 'un_dia', 'actividad', 'comer_breve', 'descanso', 'enviar'],
+      defs: { sobre_ti: 'sobre_ti_menor', medidas: 'medidas_menor', objetivo: 'objetivo_menor', dia: 'dia_menor', enviar: 'enviar_menor' } },
     // El general con el historial digestivo detrás de «Salud» (que ya no repite las molestias digestivas)
     digestivo: { kicker: 'Primera consulta · digestivo', greeting: 'Cuéntame cómo te sientes', meta: 'Unos 20 minutos. Si lo dejas a medias, se guarda en este dispositivo y puedes seguir después.',
-      steps: ['sobre_ti', 'medidas', 'objetivo', 'salud', 'dig_historia', 'dig_dolor', 'dig_heces', 'dig_senales', 'dig_alimentos', 'dia', 'cocina', 'preferencias', 'un_dia', 'actividad', 'descanso', 'enviar'],
+      steps: ['sobre_ti', 'medidas', 'objetivo', 'salud', 'dig_historia', 'dig_dolor', 'dig_heces', 'dig_senales', 'dig_alimentos', 'dia', 'cocina', 'preferencias', 'un_dia', 'actividad', 'comer_breve', 'descanso', 'enviar'],
       defs: { salud: 'salud_digestivo' } },
     // TCA: sin medidas, sin objetivo de peso y sin cifras de consumo. La cabecera no nombra el trastorno.
     tca: { kicker: 'Primera consulta', greeting: 'Cuéntame cómo estás', meta: 'Unos 15 minutos. Contesta solo lo que quieras: lo demás lo hablamos en consulta. Se trata todo de forma confidencial.',
@@ -415,6 +438,13 @@
           duration_min: v.minutes || '', intensity: ['baja', 'media', 'alta'].indexOf(v.intensity) >= 0 ? v.intensity : '' });
       });
     },
+    // Quien lo dejó a medias antes de las preguntas nuevas: lo que ya había puesto cuenta como contestado y sigue a la vista
+    fixDraft: function (st, d) {
+      var med = String(d.medicacion || '').trim();
+      if (PERFIL === 'menor' && st.checks.objetivo) st.checks.objetivo = st.checks.objetivo.filter(function (x) { return x !== 'Perder grasa'; });      // ya no se le ofrece
+      if (!st.chips.alergia_tiene && (st.checks.alergias || []).length) st.chips.alergia_tiene = 'Sí';
+      if (!st.chips.medicacion_tiene && med) st.chips.medicacion_tiene = /^(no|nada|ningun[ao]?)[\s.]*$/i.test(med) ? 'No' : 'Sí';
+    },
     execUrl: EXEC_URL,
     base: { form: 'intake', perfil: PERFIL },
     numeric: false,
@@ -430,13 +460,31 @@
       if (key === 'sobre_ti') {
         var nombre = document.getElementById('nombre'), email = document.getElementById('email');
         var okN = nombre.value.trim().length > 1, okM = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.value.trim());
-        nombre.classList.toggle('invalid', !okN); email.classList.toggle('invalid', !okM);
+        MadaForm.mark(nombre, !okN); MadaForm.mark(email, !okM);
         if (!okN || !okM) return 'Necesito al menos tu nombre y un email válido para continuar.';
+        // «Hoy» o el año en curso, que es lo que propone el calendario del teléfono: la edad no salía y nadie se enteraba
+        var fnac = document.getElementById('fecha_nacimiento'), edad = ageOf(fnac.value), badF = fnac.value !== '' && !(edad >= 3 && edad <= 110);
+        MadaForm.mark(fnac, badF);
+        if (badF) return 'Revisa la fecha de nacimiento: mira que el año esté bien.';
+      }
+      if (key === 'salud') {
+        var ale = api.chip('alergia_tiene'), med = api.chip('medicacion_tiene'), si = ale === 'Sí', E = function (id) { return document.getElementById(id); };
+        var faltaA = si && !api.checks('alergias').length && !/[a-zà-ÿ]{2}/i.test(api.value('alergia_otra')), faltaR = si && !faltaA && api.value('alergia_reaccion').length < 2;
+        var faltaM = med === 'Sí' && api.value('medicacion').length < 2;
+        MadaForm.mark(E('alergia_tiene-lab'), !ale); MadaForm.mark(E('alergia_otra'), faltaA); MadaForm.mark(E('alergia_reaccion'), faltaR);
+        MadaForm.mark(E('medicacion_tiene-lab'), !med); MadaForm.mark(E('medicacion'), faltaM);
+        if (!ale) return 'Dime si tienes alguna alergia o intolerancia. Si no estás seguro, marca «No lo sé».';
+        if (faltaA) return 'Marca en la lista a qué tienes alergia o intolerancia. Si no está, escríbelo aquí.';
+        if (faltaR) return 'Cuéntame qué te pasa cuando lo tomas. Si no lo sabes, escribe «no lo sé».';
+        if (!med) return 'Dime si tomas algún medicamento. Si no estás seguro, marca «No lo sé».';
+        if (faltaM) return 'Escribe qué medicamento tomas y para qué.';
       }
       if (key === 'actividad') {       // una ficha con deporte no se pierde en silencio: o lleva duración o se quita
         var ss = api.sessions();
         for (var i = 0; i < ss.length; i++) {
-          if (ss[i].sport && !(parseFloat(String(ss[i].duration_min).replace(',', '.')) > 0)) {
+          var dur = document.getElementById(ss[i].id + '-duration_min'), sinDur = !!ss[i].sport && !String(ss[i].duration_min).trim();
+          if (dur) MadaForm.mark(dur, sinDur);
+          if (sinDur) {
             return 'A la sesión ' + (i + 1) + ' le falta la duración. Ponla, o quita la ficha si no la haces.';
           }
         }
@@ -445,20 +493,26 @@
       if (key === 'enviar' && (PERFIL === 'menor' || (PERFIL === 'tca' && isMinor(api)))) {
         var tn = document.getElementById('tutor_nombre'), tt = document.getElementById('tutor_telefono');
         var okTn = tn.value.trim().length > 4, okTt = tt.value.replace(/\D/g, '').length >= 9;
-        tn.classList.toggle('invalid', !okTn); tt.classList.toggle('invalid', !okTt);
+        MadaForm.mark(tn, !okTn); MadaForm.mark(tt, !okTt);
         if (!okTn || !okTt) return 'Faltan el nombre y el teléfono de tu madre, padre o tutor legal.';
         if (!api.consent('tutor_consent_at')) return 'Falta la autorización de tu madre, padre o tutor legal: tiene que marcar su casilla.';
       }
       return null;
     },
+    sentNote: function (day) { return 'Ya enviaste este cuestionario el ' + day + ' y me ha llegado. Si te has olvidado de algo, escríbeme por WhatsApp; si es para otra persona, puedes rellenarlo.'; },
     // La hoja mantiene la columna «edad»: se calcula desde la fecha de nacimiento
-    transform: function (data) {
+    transform: function (data, api) {
       if (data.fecha_nacimiento) {
-        var bd = new Date(data.fecha_nacimiento + 'T00:00:00'), now = new Date();
-        var a = now.getFullYear() - bd.getFullYear();
-        if (now < new Date(now.getFullYear(), bd.getMonth(), bd.getDate())) a--;
+        var a = ageOf(data.fecha_nacimiento);
         if (a > 0 && a < 120) data.edad = String(a);
       }
+      // «No» viaja en la propia respuesta («Alergias: No»): así consta. «No lo sé» va aparte, para que nadie lo lea como el nombre de una alergia
+      [['alergia_tiene', 'alergias'], ['medicacion_tiene', 'medicacion']].forEach(function (k) {
+        if (data[k[0]] === 'No') data[k[1]] = 'No';
+        if (data[k[0]] !== 'No lo sé') delete data[k[0]];
+      });
+      var otra = api.chip('alergia_tiene') === 'Sí' ? api.value('alergia_otra') : '';
+      if (otra) data.alergias = (data.alergias ? data.alergias + ', ' : '') + otra;
       return data;
     },
     // Pantalla final (2026-12-11): qué viene y el plazo del plan; el correo de acuse lo manda el Apps Script.
