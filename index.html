@@ -3,17 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="only light">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <title>Cuestionario semanal · mada nutrición</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Jost:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="mada.css?v=2026122201">
+<link rel="stylesheet" href="mada.css?v=2026123001">
 </head>
 <body>
 <!-- MADA · Cuestionario semanal (2026-10-01: mismas preguntas y claves que la versión anterior,
-     sobre el motor común mada.js y con la marca nueva). Enlace: ?t=token&w=lunes&n=nombre.
+     sobre el motor común mada.js y con la marca nueva). Enlace: ?t=token&w=lunes&n=nombre y, desde el 25/12/2026,
+     ?c=código&k=token&w=lunes#n=nombre&s=lo previsto (app/cuestionario_link.py). El token va en `k` a propósito: la página
+     anterior solo mira `t`, así que con un enlace nuevo dice «Enlace no válido» en vez de enseñar el general, que pregunta el peso. La app busca aquí la marca MADA_ENLACE_2
+     para saber que la página publicada entiende los enlaces nuevos: no la quites.
      Página estática (GitHub Pages) → POST al doPost del Apps Script → pestaña RESPUESTAS. -->
 <div class="wrap">
   <div id="invalid" style="display:none">
@@ -23,63 +27,98 @@
       <p class="step-desc" style="margin-top:8px;">Este enlace está incompleto.<br>Pide a tu nutricionista que te lo reenvíe.</p>
     </div>
   </div>
+  <div id="week-pick" style="display:none">
+    <div class="brand"><span class="wordmark">mada<sup>©</sup></span></div>
+    <div class="invalid-link">
+      <h2 class="step-title">¿Qué semana quieres contarme?</h2>
+      <p class="step-desc" id="week-old" style="margin-top:8px;"></p>
+      <div class="pick-week"><button type="button" class="btn btn-next" id="pick-last"></button><button type="button" class="btn btn-back" id="pick-this"></button></div>
+    </div>
+  </div>
   <div id="app" style="display:none"></div>
 </div>
-<script src="mada.js?v=2026122201"></script>
+<script src="mada.js?v=2026123001"></script>
 <script>
   // Si algún día cambia la URL /exec del Apps Script, se actualiza SOLO esta constante.
   var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzDt5caDvdEflEsBOUBldg51Zm5GO_rv7yb8Tvi7xvp4FPO4zFOr2xmxoo-6ybuRs6Wqw/exec';
 
   var Q = new URLSearchParams(location.search);
-  var TOKEN = (Q.get('t') || '').trim();
-  var CLIENT_NAME = (Q.get('n') || '').trim();
+  var H = new URLSearchParams(location.hash.slice(1));          // lo de detrás de «#» no sale del teléfono: nombre y entrenos previstos
+  var CODE = (Q.get('c') || '').trim(), TOKEN = (Q.get(CODE ? 'k' : 't') || '').trim();
+  var CLIENT_NAME = (H.get('n') || Q.get('n') || '').trim();
   function mondayOf(d) { var day = (d.getDay() + 6) % 7; var m = new Date(d); m.setDate(d.getDate() - day); m.setHours(12, 0, 0, 0); return m; }
   function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   // El cuestionario repasa la semana que acaba de terminar: se manda el domingo y pregunta por la que
   // termina ese día; de lunes a sábado sigue siendo esa. Un enlace cuya semana aún no ha terminado
   // (los anteriores al 2026-10-03 llevaban la que empezaba al día siguiente) repasa la anterior.
   function reportedWeek(today) { var m = mondayOf(today); if (today.getDay() !== 0) m.setDate(m.getDate() - 7); return m; }
-  var WEEK_START = (Q.get('w') || '').trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(WEEK_START)) WEEK_START = ymd(reportedWeek(new Date()));
+  var WEEK_START = (Q.get('w') || '').trim(), LAST_WEEK = ymd(reportedWeek(new Date()));
+  var wk = /^\d{4}-\d{2}-\d{2}$/.test(WEEK_START) ? new Date(WEEK_START + 'T12:00:00') : null;
+  if (!wk || isNaN(wk)) WEEK_START = LAST_WEEK;
   else {
-    var wk = new Date(WEEK_START + 'T12:00:00'), wkEnd = new Date(wk), noon = new Date();
+    wk = mondayOf(wk);                                  // los días de la primera pantalla van de lunes a domingo
+    var wkEnd = new Date(wk), noon = new Date();
     wkEnd.setDate(wk.getDate() + 6); noon.setHours(12, 0, 0, 0);
-    if (noon < wkEnd) { wk.setDate(wk.getDate() - 7); WEEK_START = ymd(wk); }
+    if (noon < wkEnd) wk.setDate(wk.getDate() - 7);
+    WEEK_START = ymd(wk);
   }
   var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-  // Variante del semanal (&p=): '' = general. Vista previa para el nutricionista: &preview=1 (no envía nada).
-  // Desde 2026-11-11 el enlace lleva un código (1, 2, 3) en vez del nombre del perfil, para que la URL
-  // no diga nada de la salud del cliente; los enlaces ya enviados con el nombre siguen valiendo.
-  var PERFIL = (Q.get('p') || '').trim().toLowerCase();
-  PERFIL = { '1': 'deportista', '2': 'digestivo', '3': 'tca' }[PERFIL] || PERFIL;
-  if (['deportista', 'digestivo', 'tca'].indexOf(PERFIL) < 0) PERFIL = '';
-  var PREVIEW = Q.get('preview') === '1';
-  // &e=1: el cliente entrena y su cuestionario no es el de deportistas (digestivo): se añade el paso de entrenos
-  var TRAINS = Q.get('e') === '1';
+  // Qué preguntas le tocan. `c` = código propio de esta persona (MadaLink.variant): no dice nada a quien lee el enlace. Si no cuadra,
+  // el enlace está incompleto: nunca se enseña «el general por si acaso», que pregunta el peso.
+  // Los enlaces de antes llevan `p` (1, 2, 3 o el nombre) y `e=1` (el digestivo que entrena), y siguen valiendo.
+  var P = (Q.get('p') || '').trim().toLowerCase();
+  P = { '1': 'deportista', '2': 'digestivo', '3': 'tca' }[P] || P;
+  // Con `k` y sin `c` (o con el motor de otra versión) tampoco se sabe qué preguntas le tocan: incompleto.
+  var WHO = CODE || Q.get('k') ? (window.MadaLink && CODE ? MadaLink.variant(TOKEN, CODE) : null)
+    : { perfil: P === 'digestivo' || P === 'tca' ? P : '', mov: P === 'deportista' || (P === 'digestivo' && Q.get('e') === '1') ? 'e' : '', menor: false, tercera: false };
+  var PREVIEW = Q.get('preview') === '1';                        // vista previa para el nutricionista: no envía nada
+  var PROPUESTA = PREVIEW && Q.get('prop') === '1';              // &prop=1: cambios de criterio clínico sin aprobar; solo en vista previa
 
-  if (!TOKEN) {
+  function weekText(iso) {
+    var a = new Date(iso + 'T12:00:00'), b = new Date(a); b.setDate(a.getDate() + 6);
+    return a.getDate() + ' de ' + MESES[a.getMonth()] + ' al ' + b.getDate() + ' de ' + MESES[b.getMonth()];
+  }
+
+  // Un enlace a medias (WhatsApp lo corta, se copia mal) se dice al abrirlo, no después de rellenarlo entero
+  if (!WHO || (!MadaForm.TOKEN_RE.test(TOKEN) && !PREVIEW)) {
     document.getElementById('invalid').style.display = 'block';
-  } else {
+  } else if (WEEK_START < LAST_WEEK && !PREVIEW) {
+    // El enlace de otra semana (el mensaje de hace días): se pregunta cuál quiere contestar. Ya pasó que las respuestas
+    // de una semana cayeran encima de las de la anterior.
+    document.getElementById('week-old').textContent = 'Este enlace es de la semana del ' + weekText(WEEK_START) + ', y ya ha terminado otra después.';
+    var bLast = document.getElementById('pick-last'), bThis = document.getElementById('pick-this');
+    bLast.textContent = 'La última, del ' + weekText(LAST_WEEK);
+    bThis.textContent = 'La del enlace, del ' + weekText(WEEK_START);
+    var pick = function (week) { return function () { document.getElementById('week-pick').style.display = 'none'; WEEK_START = week; start(); }; };
+    bLast.addEventListener('click', pick(LAST_WEEK)); bThis.addEventListener('click', pick(WEEK_START));
+    document.getElementById('week-pick').style.display = 'block';
+  } else start();
+
+  function start() {
     document.getElementById('app').style.display = 'block';
-    var ws = new Date(WEEK_START + 'T12:00:00'), we = new Date(ws); we.setDate(ws.getDate() + 6);
     var opt = function (id, label, ph) { return { id: id, label: label, opt: true, type: 'text', ph: ph }; };
-    var slider = function (id, label, minLabel, maxLabel, emojis) { return { id: id, type: 'slider', label: label, minLabel: minLabel, maxLabel: maxLabel, emojis: emojis }; };
+    var slider = function (id, label, minLabel, maxLabel) { return { id: id, type: 'slider', label: label, minLabel: minLabel, maxLabel: maxLabel }; };
+
+    var T = WHO.tercera, NOM = CLIENT_NAME || 'tu hijo o tu hija';          // lo rellena su madre o su padre
+    // Lo previsto de ESA semana y de ESA persona; en otro caso sale vacío y el paso de entrenos es el de siempre
+    var PLAN = WHO.mov === 'e' && WHO.perfil !== 'tca' ? MadaLink.sessions(TOKEN, WEEK_START, H.get('s')) : [];
+    var hasFood = PLAN.some(function (x) { return x.comida; });
 
     // ── Campos comunes (mismas claves y textos de siempre: son las columnas de la hoja) ──
     var F = {
-      cansancio: { id: 'cansancio_0_10', type: 'slider', label: 'Nivel de cansancio', emojis: ['⚡', '😊', '😐', '🥱', '😵'], minLabel: 'Con energía', maxLabel: 'Agotado/a' },
+      cansancio: { id: 'cansancio_0_10', type: 'slider', label: 'Nivel de cansancio', minLabel: 'Con energía', maxLabel: 'Agotado/a' },
       causa: opt('causa_cansancio', '¿A qué crees que se debe?', 'Trabajo, poco sueño, entrenos…'),
-      sueno: { id: 'calidad_sueno_0_10', type: 'slider', label: 'Calidad del sueño', emojis: ['😫', '😕', '😐', '🙂', '😴'], minLabel: 'Muy mala', maxLabel: 'Excelente' },
-      horas: { id: 'horas_sueno', label: 'Horas de sueño', hint: 'Media por noche.', type: 'number', ph: '7.5', min: 0, max: 16, step: 0.5 },
-      animo: { id: 'animo_0_10', type: 'slider', label: 'Estado de ánimo', emojis: ['😞', '😕', '😐', '🙂', '😄'], minLabel: 'Muy bajo', maxLabel: 'Genial' },
+      sueno: { id: 'calidad_sueno_0_10', type: 'slider', label: 'Calidad del sueño', minLabel: 'Muy mala', maxLabel: 'Excelente' },
+      horas: { id: 'horas_sueno', label: 'Horas de sueño', hint: 'Media por noche.', type: 'number', ph: '7,5', min: 0, max: 16, help: 'son las horas de una noche (por ejemplo, 7,5)' },
+      animo: { id: 'animo_0_10', type: 'slider', label: 'Estado de ánimo', minLabel: 'Muy bajo', maxLabel: 'Genial' },
       notasSueno: opt('notas_sueno', 'Notas sobre el descanso', 'Me despierto por la noche, madrugones…'),
-      saciedad: { id: 'saciedad_0_10', type: 'slider', label: 'Saciedad', emojis: ['😣', '😕', '😐', '🙂', '😌'], minLabel: 'Paso hambre', maxLabel: 'Muy saciado/a' },
+      saciedad: { id: 'saciedad_0_10', type: 'slider', label: 'Saciedad', minLabel: T ? 'Pasa hambre' : 'Paso hambre', maxLabel: 'Muy saciado/a' },
       hambre: opt('hambre_notas', '¿Hambre a alguna hora concreta?', 'Media tarde, antes de cenar…'),
-      digestiones: { id: 'digestiones_0_10', type: 'slider', label: 'Digestiones', emojis: ['🤢', '😕', '😐', '🙂', '✨'], minLabel: 'Muy malas', maxLabel: 'Perfectas' },
+      digestiones: { id: 'digestiones_0_10', type: 'slider', label: 'Digestiones', minLabel: 'Muy malas', maxLabel: 'Perfectas' },
       molestias: opt('molestias_digestivas', '¿Molestias digestivas?', 'Hinchazón, acidez, gases…'),
-      hidratacion: { id: 'hidratacion_0_10', type: 'slider', label: 'Hidratación', emojis: ['🏜️', '😕', '😐', '🙂', '💧'], minLabel: 'Muy poca agua', maxLabel: 'Muy bien' },
-      pasos: { id: 'pasos_diarios', label: 'Pasos diarios', hint: 'Media, según tu reloj o móvil.', opt: true, type: 'number', ph: '10000', int: true, min: 0, max: 80000, step: 100 },
-      entrenos: { id: 'entrenos_json', label: 'Entrenos de esta semana', hint: 'Toca lo que hayas hecho. Totales de la semana: sesiones, horas, kilómetros, cómo de duro ha sido (0 = paseo, 10 = al límite) y, si tu reloj la da, la frecuencia cardíaca media.', opt: true, type: 'sport_totals' },
+      hidratacion: { id: 'hidratacion_0_10', type: 'slider', label: 'Hidratación', minLabel: 'Muy poca agua', maxLabel: 'Muy bien' },
+      pasos: { id: 'pasos_diarios', label: 'Pasos diarios', hint: 'Media, según ' + (T ? 'su' : 'tu') + ' reloj o móvil.', opt: true, type: 'number', ph: '10000', int: true, min: 200, max: 80000, help: 'escribe los pasos de un día, con todas las cifras (por ejemplo, 8000)' },
+      entrenos: { id: 'entrenos_json', label: 'Entrenos de esta semana', hint: 'Toca lo que hayas hecho. Totales de la semana: sesiones, horas, kilómetros, cómo de duro ha sido (0 = paseo, 10 = al límite) y, si ' + (T ? 'su' : 'tu') + ' reloj la da, la frecuencia cardíaca media.', opt: true, type: 'sport_totals', noHr: WHO.menor },
       extra: opt('ejercicio_extra', '¿Ejercicio fuera de lo programado?', 'Ruta el sábado, pádel el jueves…'),
       proxima: { id: 'proxima_semana', label: '¿Algo que deba saber para la semana que viene?', hint: 'Viajes, comidas fuera, celebraciones, cambios de horario o de entrenos… para adaptar el plan antes, no después.', opt: true, type: 'textarea', ph: 'Cena de empresa el jueves, fin de semana fuera…' },
       comentarios: { id: 'comentarios', label: '¿Algo más que quieras contarme?', opt: true, type: 'textarea', ph: 'Dudas, sensaciones, lo que sea…' }
@@ -102,14 +141,12 @@
         { id: 'comidas_fuera', label: '¿Has hecho alguna comida fuera del plan?', hint: 'Es completamente normal: solo nos ayuda a ajustar.', type: 'chips', opts: ['Ninguna', '1 o 2', '3 o 4', '5 o más'] },
         { id: 'comidas_fuera_tipo', label: '¿De qué tipo?', hint: 'Puedes marcar varias.', type: 'checks',
           showIf: function (api) { var v = api.chip('comidas_fuera'); return !!v && v !== 'Ninguna'; },
-          opts: ['Comida o cena fuera', 'Picoteo entre horas', 'Dulces o bollería', 'Alcohol', 'Comida rápida o precocinado'] },
+          opts: ['Comida o cena fuera', 'Picoteo entre horas', 'Dulces o bollería', 'Alcohol', 'Comida rápida o precocinado'].filter(function (x) { return !(WHO.menor && x === 'Alcohol'); }) },
         { id: 'comidas_fuera_notas', label: '¿Quieres contar algo más?', opt: true, type: 'text', ph: 'Cumpleaños el sábado, cena de trabajo…',
           showIf: function (api) { var v = api.chip('comidas_fuera'); return !!v && v !== 'Ninguna'; } },
-        { id: 'satisfaccion_menu', label: '¿Contento/a con el menú?', type: 'text', ph: 'Sí, aunque repetiría menos las cenas…' },
-        { id: 'aburrimiento_0_10', type: 'slider', label: '¿Te aburre el menú?', emojis: ['🤩', '🙂', '😐', '🥱', '😪'], minLabel: 'Para nada', maxLabel: 'Mucho' },
+        { id: 'aburrimiento_0_10', type: 'slider', label: '¿Te aburre el menú?', minLabel: 'Para nada', maxLabel: 'Mucho' },
         { id: 'dificultades_plan', label: '¿Dificultades para seguir el plan?', opt: true, type: 'textarea', ph: 'Comidas fuera, falta de tiempo para cocinar…' },
-        opt('cambios_platos', '¿Cambiarías algún plato?', 'El salmón del martes por otro pescado…'),
-        opt('platos_favoritos', '¿Platos favoritos de la semana?', 'El curry de garbanzos')
+        opt('cambios_platos', '¿Qué platos cambiarías y cuáles repetirías?', 'Repetiría el curry de garbanzos, cambiaría el salmón…')
       ]},
       actividad: { key: 'actividad', name: 'Actividad', title: 'Actividad y último apunte', desc: 'Ya casi está. Un par de datos más y terminamos.', fields: [F.pasos, F.entrenos, F.extra, F.proxima, F.comentarios] }
     };
@@ -117,24 +154,50 @@
     // Paso de entrenos (deportistas y, con &e=1, el digestivo que entrena) y último paso sin entrenos
     S.entrenos = { key: 'entrenos', name: 'Entrenos', title: 'Tus entrenos', desc: 'Lo que has hecho y cómo te has encontrado entrenando.', fields: [
           F.entrenos,
-          slider('dep_energia_0_10', 'Energía en los entrenos', 'Vacío/a', 'Con fuerza', ['🪫', '😕', '😐', '🙂', '⚡']),
-          slider('dep_recuperacion_0_10', 'Recuperación entre sesiones', 'Muy mala', 'Muy buena', ['🥵', '😕', '😐', '🙂', '💪']),
+          slider('dep_energia_0_10', 'Energía en los entrenos', 'Vacío/a', 'Con fuerza'),
+          slider('dep_recuperacion_0_10', 'Recuperación entre sesiones', 'Muy mala', 'Muy buena'),
           { id: 'dep_pauta', label: '¿Has seguido lo pautado antes, durante y después de entrenar?', type: 'chips', opts: ['Sí', 'A medias', 'No'] },
           opt('dep_pauta_notas', '¿Qué te ha costado o qué cambiarías?', 'El gel de la tirada me sienta regular…'),
           { id: 'dep_gi', label: '¿Molestias digestivas entrenando?', type: 'checks', none: 'Ninguna', opts: ['Ninguna', 'Náuseas', 'Flato', 'Calambres abdominales', 'Diarrea', 'Reflujo'] },
           F.extra
         ]};
+    if (PLAN.length) {
+      var plannedDone = function (api) { return api.planned().filter(function (o) { return o.estado === 'hecha' || o.estado === 'movida'; }); };
+      // Una sesión importante sin contestar aún, o hecha, ya pregunta (o va a preguntar) por la comida y el estómago: no se repite abajo
+      var asks = function (api, k) { return PLAN.some(function (x) { var e = api.plannedState(x.key).estado; return x.clave && !x.vista && (k !== 'comida' || x.comida) && (!e || e === 'hecha' || e === 'movida'); }); };
+      var askPauta = function (api) { return !!api.chip('dep_pauta') || (hasFood && !asks(api, 'comida')); };
+      S.entrenos.title = T ? 'Sus entrenos' : 'Tus entrenos';
+      S.entrenos.desc = 'Esto es lo previsto. Marca cómo fue; si algo cambió, no pasa nada.';
+      S.entrenos.fields = [
+        { id: 'previstos', type: 'planned', items: PLAN, weekStart: WEEK_START, tercera: T },
+        S.entrenos.fields[1], S.entrenos.fields[2],
+        // con una sesión importante contada, la comida y el estómago ya se han preguntado en ella
+        Object.assign({}, S.entrenos.fields[3], { showIf: askPauta }),
+        Object.assign({}, S.entrenos.fields[4], { showIf: function (api) { return askPauta(api) || !!api.value('dep_pauta_notas'); } }),
+        Object.assign({}, S.entrenos.fields[5], { showIf: function (api) { return api.checks('dep_gi').length > 0 || (!!plannedDone(api).length && !asks(api, 'estomago')); } }),
+        { id: 'reloj', type: 'checks', noSend: true, label: 'Datos del reloj', opt: true, opts: ['Quiero añadirlos'] },
+        Object.assign({}, F.entrenos, { label: 'Totales de la semana', hint: 'Pon los que tengas.', opt: false,
+          showIf: function (api) { return api.checks('reloj').length > 0 || api.totals(); } })
+      ];
+    }
+    // Quien solo camina: dos preguntas, y ninguna de entrenos
+    S.paseos = { key: 'paseos', name: 'Paseos', title: T ? 'Sus paseos' : 'Tus paseos', desc: 'Cómo ha ido el andar esta semana.', fields: [
+      { id: 'camina_dias', label: '¿Cuántos días has salido a andar?', type: 'chips', opts: ['Ninguno', '1 o 2', '3 o 4', '5 o más'] },
+      { id: 'camina_rato', label: '¿Cuánto rato, más o menos?', type: 'chips', opts: ['Menos de 20 min', 'De 20 a 40 min', 'De 40 min a 1 hora', 'Más de 1 hora'],
+        showIf: function (api) { var v = api.chip('camina_dias'); return !!v && v !== 'Ninguno'; } },
+      opt('camina_notas', '¿Algo que contar?', 'Me molesta la rodilla, ha llovido…'),
+      F.pasos, opt('ejercicio_extra', '¿Has hecho otro ejercicio?', 'Bici con los nietos, huerta…')
+    ]};
     S.ultimo = { key: 'actividad', name: 'Actividad', title: 'Último apunte', desc: 'Ya casi está.', fields: [F.pasos, F.proxima, F.comentarios] };
 
     // ── Variantes por perfil (lo elige el nutricionista en la ficha; viaja en el enlace como &p=) ──
     // Las respuestas propias de cada perfil (dep_*, dig_*, tca_*) no tienen columna en la hoja:
     // el Apps Script las guarda juntas en «extra_json» y la app las muestra en la revisión de la semana.
+    var MOVE = WHO.mov === 'e' ? [S.entrenos, S.ultimo] : WHO.mov === 'c' ? [S.paseos, Object.assign({}, S.ultimo, { fields: [F.proxima, F.comentarios] })] : [S.actividad];
     var VARIANTS = {
-      '': { kicker: 'Seguimiento semanal', steps: [S.peso, S.descanso, S.alimentacion, S.plan, S.actividad] },
+      '': { steps: [S.peso, S.descanso, S.alimentacion, S.plan].concat(MOVE) },
 
-      deportista: { kicker: 'Seguimiento semanal · entrenos', steps: [S.peso, S.descanso, S.alimentacion, S.plan, S.entrenos, S.ultimo] },
-
-      digestivo: { kicker: 'Seguimiento semanal · digestivo', steps: [S.peso, S.descanso,
+      digestivo: { steps: [S.peso, S.descanso,
         { key: 'alimentacion', name: 'Alimentación', title: 'Alimentación', desc: 'Sobre cómo te ha sentado el plan esta semana.', fields: [F.saciedad, F.hambre, F.digestiones, F.hidratacion] },
         { key: 'digestion', name: 'Digestión', title: 'Tu digestión esta semana', desc: 'De 0 (nada) a 10 (mucho). Deja sin tocar lo que no hayas tenido.', fields: [
           slider('dig_hinchazon_0_10', 'Hinchazón', 'Nada', 'Mucha'),
@@ -151,10 +214,10 @@
           { id: 'dig_alarma', label: '¿Te ha pasado algo de esto?', type: 'checks', none: 'Nada de esto', opts: ['Sangre en las heces o heces negras', 'Vómitos', 'Nada de esto'] }
         ]},
         S.plan
-      ].concat(TRAINS ? [S.entrenos, S.ultimo] : [S.actividad])},
+      ].concat(MOVE)},
 
       // TCA: sin peso, sin pasos y sin preguntas de ingesta (comidas completadas o fuera del plan). Ninguna pregunta nombra el peso, las calorías ni la dieta.
-      tca: { kicker: 'Seguimiento semanal', steps: [
+      tca: { steps: [
         { key: 'semana', name: 'Tu semana', title: 'Tu semana', desc: 'Cómo te has encontrado estos días.', fields: [F.animo, F.cansancio, F.causa, F.sueno, F.horas, F.notasSueno] },
         { key: 'comidas', name: 'Comidas', title: 'Las comidas', desc: 'Aquí no hay notas ni exámenes: solo quiero saber cómo ha ido.', fields: [
           { id: 'tca_regularidad', label: '¿Has podido hacer las comidas que acordamos?', type: 'chips', opts: ['Todas o casi todas', 'La mayoría', 'Algunas', 'Me ha costado mucho'] },
@@ -167,7 +230,7 @@
         { key: 'momentos', name: 'Momentos difíciles', title: 'Momentos difíciles', desc: 'No hay respuestas buenas ni malas. Saberlo me ayuda a acompañarte mejor. Contesta solo lo que quieras.', fields: [
           { id: 'tca_restriccion', label: '¿Has comido menos de lo acordado o te has saltado comidas a propósito?', type: 'chips', opts: ['No', 'Alguna vez', 'A menudo'] },
           { id: 'tca_atracones', label: '¿Has tenido momentos de comer con sensación de perder el control?', type: 'chips', opts: ['No', '1-2 veces', '3 o más'] },
-          { id: 'tca_compensacion', label: '¿Has hecho algo para compensar lo que habías comido?', type: 'checks', none: 'No', opts: ['No', 'Vómitos', 'Laxantes o diuréticos', 'Ejercicio para compensar', 'Ayunar o saltarme la comida siguiente'] },
+          { id: 'tca_compensacion', label: '¿Has sentido la necesidad de compensar algo de lo que habías comido?', type: 'chips', opts: ['No', 'Sí', 'Prefiero hablarlo'] },
           { id: 'tca_contexto', label: 'Si quieres, cuéntame qué pasó o cómo te sentías', opt: true, type: 'textarea', ph: 'Lo que te apetezca compartir' }
         ]},
         { key: 'cuerpo', name: 'Tu cuerpo', title: 'Cómo está tu cuerpo', desc: 'Señales físicas de esta semana.', fields: [
@@ -184,22 +247,72 @@
       success: { title: 'Gracias', text: 'Lo leo con calma antes de nuestra próxima consulta.',
         titleFor: function () { return CLIENT_NAME ? 'Gracias, ' + CLIENT_NAME : ''; } } }
     };
-    var V = VARIANTS[PERFIL];
+    var V = VARIANTS[WHO.perfil];
+    if (PROPUESTA) V = proposals(V);
+    if (WHO.menor) V.steps = V.steps.filter(function (st) { return st !== S.peso; });        // a un menor no se le pide el peso cada semana
+    if (T) V.steps.forEach(thirdPerson);
     var base = { token: TOKEN, week_start: WEEK_START };
-    if (PERFIL) base.perfil = PERFIL;
+    if (WHO.perfil || WHO.mov === 'e') base.perfil = WHO.perfil || 'deportista';
+    // Sin aprobar (criterio clínico): solo se ven con &preview=1&prop=1
+    function proposals(v) {
+      v.steps.forEach(function (st) { st.fields = st.fields.map(function (f) {
+        if (f.id === 'tca_movimiento') return opt(f.id, '¿Cómo te has sentido con el movimiento esta semana?', 'Lo que quieras contarme');
+        return f;
+      }); });
+      return v;
+    }
+    // Lo rellena su madre o su padre: las mismas preguntas y claves, dirigidas a quien contesta
+    function thirdPerson(st) {
+      var say = {
+        cansancio_0_10: 'Su nivel de cansancio', calidad_sueno_0_10: 'Cómo ha dormido', animo_0_10: 'Su estado de ánimo', horas_sueno: 'Horas que duerme',
+        hambre_notas: '¿Ha tenido hambre a alguna hora concreta?', molestias_digestivas: '¿Ha tenido molestias digestivas?', hidratacion_0_10: '¿Ha bebido suficiente agua?',
+        ingestas_completas: '¿Ha hecho las comidas del plan?', ingestas_costosas: '¿Cuáles le han costado?', comidas_fuera: '¿Ha hecho alguna comida fuera del plan?',
+        aburrimiento_0_10: '¿Le aburre el menú?', dificultades_plan: '¿Habéis tenido dificultades para seguir el plan?',
+        cambios_platos: '¿Qué platos le cambiaríais y cuáles repetiríais?', pasos_diarios: 'Sus pasos al día', dep_energia_0_10: 'Su energía en los entrenos',
+        dep_recuperacion_0_10: 'Cómo se recupera entre sesiones', dep_pauta: '¿Ha seguido lo pautado antes, durante y después de entrenar?',
+        dep_pauta_notas: '¿Qué le ha costado o qué cambiaríais?', dep_gi: '¿Ha tenido molestias digestivas entrenando?', 
+        tca_regularidad: '¿Ha podido hacer las comidas que acordamos?', tca_cuesta: '¿Cuál le ha costado más?', tca_ansiedad_0_10: 'Su ansiedad o malestar alrededor de las comidas',
+        tca_dificil: '¿Qué le ha resultado más difícil?', tca_logro: '¿Qué ha ido bien esta semana?', tca_reto: '¿Ha probado algún alimento o situación que le costaba?',
+        tca_restriccion: '¿Has visto que comiera menos de lo acordado o que se saltara comidas?', tca_atracones: '¿Has visto que comiera perdiendo el control?',
+        tca_compensacion: '¿Has visto que haya querido compensar algo de lo que había comido?', tca_contexto: 'Si quieres, cuéntame qué pasó o cómo le has visto',
+        tca_fisico: '¿Has notado que tuviera algo de esto?', tca_imagen_0_10: 'Su preocupación por su cuerpo o su imagen', tca_movimiento: '¿Qué movimiento o ejercicio ha hecho?',
+        tca_hablar: '¿De qué te gustaría hablar en la próxima consulta?',
+        ejercicio_extra: '¿Ha hecho ejercicio fuera de lo programado?', camina_dias: '¿Cuántos días ha salido a andar?', comentarios: '¿Algo más que queráis contarme?'
+      }, title = { peso: 'Su peso esta semana', plan: 'Su menú de la semana' }, desc = {
+        peso: 'Apuntad los días que se haya pesado (en ayunas). Los que no tengáis, dejadlos en blanco.', descanso: '¿Cómo se ha encontrado en general durante la semana?',
+        alimentacion: 'Sobre cómo le ha sentado el plan esta semana.', plan: 'Esto me ayuda a ajustar los platos de las próximas semanas.',
+        entrenos: PLAN.length ? 'Esto es lo previsto. Marcad cómo fue; si algo cambió, no pasa nada.' : 'Lo que ha hecho y cómo se ha encontrado entrenando.' };
+      if (title[st.key]) st.title = title[st.key];
+      if (desc[st.key]) st.desc = desc[st.key];
+      st.fields = st.fields.map(function (f) {
+        var g = say[f.id] ? Object.assign({}, f, { label: say[f.id] }) : f;
+        if (f.id === 'ingestas_completas') g.opts = f.opts.map(function (o) { return [o, o.replace('Me he dejado', 'Se ha dejado')]; });      // se guarda lo mismo
+        if (f.id === 'entrenos_json') g = Object.assign({}, g, { hint: 'Tocad lo que haya hecho. Totales de la semana: sesiones, horas y cómo de duro ha sido (0 = paseo, 10 = al límite).' });
+        return g;
+      });
+    }
 
     MadaForm.mount({
       root: '#app',
-      brand: { kicker: V.kicker, greeting: CLIENT_NAME ? 'Hola, ' + CLIENT_NAME : 'Hola',
-               meta: 'Semana del ' + ws.getDate() + ' de ' + MESES[ws.getMonth()] + ' al ' + we.getDate() + ' de ' + MESES[we.getMonth()] },
+      brand: { kicker: 'Seguimiento semanal', greeting: T ? 'La semana de ' + NOM : CLIENT_NAME ? 'Hola, ' + CLIENT_NAME : 'Hola',
+               meta: 'Semana del ' + weekText(WEEK_START) },
       draftKey: 'mada_q_' + TOKEN + '_' + WEEK_START + (PREVIEW ? '_preview' : ''),
       execUrl: EXEC_URL,
       base: base,
       numeric: true,
       preview: PREVIEW,
+      requireAnswer: true,
+      sentNote: function (day) { return 'Ya enviaste este cuestionario el ' + day + '. Si te falta algo o quieres corregirlo, contesta solo eso y vuelve a enviarlo: se junta con lo anterior.'; },
       steps: V.steps,
-      success: V.success || { title: '¡Enviado!', text: 'Tus respuestas ya están con tu nutricionista. ¡Sigue así!',
-        titleFor: function () { return CLIENT_NAME ? '¡Listo, ' + CLIENT_NAME + '!' : ''; } }
+      // Un borrador de cuando era una lista de conductas: lo que marcó no se pierde, viaja como «Sí» (o «No»)
+      fixDraft: function (st) {
+        var antes = st.checks.tca_compensacion;
+        if (!st.chips.tca_compensacion && antes && antes.length) st.chips.tca_compensacion = antes.join() === 'No' ? 'No' : 'Sí';
+        delete st.checks.tca_compensacion;
+      },
+      retired: ['satisfaccion_menu', 'platos_favoritos', 'ejercicio_extra'],       // ya no se preguntan: lo de un borrador anterior viaja igual
+      success: V.success || { title: 'Enviado', text: 'Ya tengo tus respuestas. Gracias por contármelo.',
+        titleFor: function () { return CLIENT_NAME && !T ? 'Gracias, ' + CLIENT_NAME : 'Gracias'; } }
     });
   }
 </script>
