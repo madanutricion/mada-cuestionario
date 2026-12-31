@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="only light">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <title>Perímetros y fotos · mada nutrición</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Jost:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="mada.css?v=2026122201">
+<link rel="stylesheet" href="mada.css?v=2026123001">
 <style>
   /* Dibujos de cada medida: más grandes que el `figure` general de mada.css */
   .with-figure .fig { flex-basis: 104px; background: #faf6f0; border-radius: 12px; overflow: hidden; }
@@ -34,7 +35,7 @@
   </div>
   <div id="app" style="display:none"></div>
 </div>
-<script src="mada.js?v=2026122201"></script>
+<script src="mada.js?v=2026123001"></script>
 <script>
   var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzDt5caDvdEflEsBOUBldg51Zm5GO_rv7yb8Tvi7xvp4FPO4zFOr2xmxoo-6ybuRs6Wqw/exec';
   var PHOTO_EMAIL = 'madanutricion@gmail.com';
@@ -91,7 +92,7 @@
       (side ? bodySide(g, side === 'flex') : bodyFront(g)) + tapeSvg + '</svg>';
   }
   function measure(id, label, hint, fig) {
-    return { id: id, label: label, hint: hint, type: 'number', unit: 'cm', step: 0.1, min: 15, max: 200, ph: '—', figure: fig };
+    return { id: id, label: label, hint: hint, type: 'number', unit: 'cm', min: 15, max: 200, help: 'va en centímetros (por ejemplo, 82,5)', ph: '—', figure: fig };
   }
   var SITES = {
     umbilical:   measure('umbilical', 'Abdomen (a la altura del ombligo)', 'Cinta horizontal justo por el ombligo. Mide al soltar el aire con normalidad, sin meter tripa.', figure('40 120 120 132', '', tape(68, 132, 190), 'Cinta horizontal a la altura del ombligo')),
@@ -141,7 +142,18 @@
     ]}
   ];
 
-  if (!TOKEN) {
+  // Borrador de la página anterior (llevaba el día en la clave): el de hoy, ayer o anteayer
+  function borradorAnterior() {
+    for (var i = 0; i < 3; i++) {
+      var d = new Date(); d.setDate(d.getDate() - i);
+      var k = 'mada_perim_' + TOKEN + '_' + ymd(d);
+      try { if (localStorage.getItem(k) !== null) return k; } catch (e) {}
+    }
+    return null;
+  }
+
+  // Un enlace a medias se dice al abrirlo, no después de medirse
+  if (!MadaForm.TOKEN_RE.test(TOKEN) && !PREVIEW) {
     document.getElementById('invalid').style.display = 'block';
   } else {
     document.getElementById('app').style.display = 'block';
@@ -149,7 +161,12 @@
       root: '#app',
       brand: { kicker: INICIAL ? 'Primera medición' : MODO === 'completa' ? 'Medición completa' : 'Medición', greeting: CLIENT_NAME ? 'Hola, ' + CLIENT_NAME : 'Hola',
                meta: 'Unos 5 minutos. Mídete y, al terminar, mándame las fotos.' },
-      draftKey: 'mada_perim_' + TOKEN + '_' + TODAY + (PREVIEW ? '_preview' : ''),
+      // Sin la fecha en la clave: quien se mide por la noche y termina al día siguiente encuentra lo que había escrito
+      draftKey: 'mada_perim_' + TOKEN + ':' + MODO + ':' + KEYS.join(',') + (PREVIEW ? ':preview' : ''),
+      legacyDraftKey: borradorAnterior(),
+      draftDays: 3,
+      sentDays: 5,
+      sentNote: function (day) { return 'Ya enviaste tus medidas el ' + day + '. Si las vuelves a enviar, se guardan como otra medición.'; },
       execUrl: EXEC_URL,
       base: { form: 'perimetros', token: TOKEN, modo: MODO, fecha: TODAY },
       numeric: true,
@@ -165,9 +182,9 @@
         if (key === 'medidas') {
           var missing = 0;
           KEYS.forEach(function (k) {
-            var el = document.getElementById(k), v = +String(el.value).replace(',', '.');
-            var bad = el.value.trim() === '' || !(v >= 15 && v <= 200);
-            el.classList.toggle('invalid', bad); if (bad) missing++;
+            var el = document.getElementById(k), v = MadaForm.parseNum(el.value);
+            var bad = v === null || !(v >= 15 && v <= 200);
+            MadaForm.mark(el, bad); if (bad) missing++;
           });
           if (missing) return 'Revisa las medidas marcadas: van en centímetros (por ejemplo 82,5).';
         }
